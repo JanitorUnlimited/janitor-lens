@@ -1,7 +1,7 @@
 {
   "name": "janitor-lens",
   "private": true,
-  "version": "0.6.2",
+  "version": "0.6.3",
   "license": "GPL-3.0-only",
   "scripts": {
     "notices": "node scripts/notices.cjs",
@@ -19,6 +19,7 @@
     "verify:linux": "node scripts/run.cjs cargo test --locked --manifest-path src-tauri/Cargo.toml --features public-build verify_packaged_linux_updates -- --ignored",
     "verify:windows": "node scripts/run.cjs cargo test --locked --manifest-path src-tauri/Cargo.toml --features public-build verify_packaged_windows_update -- --ignored",
     "release:desktop": "npm run build:mac && npm run sign:desktop",
+    "sign:mac": "node scripts/sign-desktop.cjs --mac-only && npm run verify:update",
     "sign:desktop": "node scripts/sign-desktop.cjs && npm run verify:update && npm run verify:windows && npm run verify:linux",
     "build:both": "npm run build:dev && npm run build:public",
     "test": "node scripts/run.cjs cargo test --manifest-path src-tauri/Cargo.toml && npm run test:ui",

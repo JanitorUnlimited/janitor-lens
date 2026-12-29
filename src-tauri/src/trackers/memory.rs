@@ -52,7 +52,11 @@ fn relations(value: &Value, limit: usize) -> bool {
             && links.iter().all(|link| {
                 let from = key(&link["from"]);
                 let to = key(&link["to"]);
-                shape(link, 3, &[])
+                shape(link, 3, &["editId"])
+                    && link.get("editId").is_none_or(|id| {
+                        id.as_str()
+                            .is_some_and(|s| uuid::Uuid::parse_str(s).is_ok())
+                    })
                     && name(&link["from"])
                     && name(&link["to"])
                     && from != to
@@ -62,11 +66,41 @@ fn relations(value: &Value, limit: usize) -> bool {
     })
 }
 
+fn suggestions(value: &Value) -> bool {
+    records(value, |pair| {
+        shape(pair, 2, &[]) && name(&pair["name"]) && name(&pair["alias"])
+    })
+}
+
+fn task_details(value: &Value) -> bool {
+    value
+        .get("description")
+        .is_none_or(|v| short_string(v, 512))
+        && value.get("due").is_none_or(|v| short_string(v, 128))
+}
+
+fn updates(value: &Value) -> bool {
+    let mut ids = HashSet::new();
+    value.as_array().is_some_and(|updates| {
+        updates.len() <= 1024
+            && updates.iter().all(|u| {
+                shape(u, 1, &["description", "due"])
+                    && u["ref"]
+                        .as_str()
+                        .is_some_and(|s| valid_chat(s) && ids.insert(s))
+                    && (u.get("description").is_some() || u.get("due").is_some())
+                    && task_details(u)
+            })
+    })
+}
+
 // Only resolved state crosses the bridge. Keep generated task identities
 // distinct from user entries and from the stable IDs of older threads.
 pub(super) fn valid_story(value: &Value) -> bool {
     let mut ids = HashSet::new();
-    shape(value, 3, &[])
+    shape(value, 3, &["aliases", "updates"])
+        && value.get("updates").is_none_or(updates)
+        && value.get("aliases").is_none_or(suggestions)
         && task_refs(&value["completed"])
         && relations(&value["relations"], 256)
         && value["tasks"].as_array().is_some_and(|tasks| {
@@ -106,7 +140,13 @@ fn valid_entries(value: &Value) -> bool {
         };
         let unassigned =
             entry["kind"] == "task" && id.starts_with("thread-") && entry["owner"] == "";
-        if !shape(entry, 10, &["deferUntil", "completeAt", "version"])
+        if !shape(
+            entry,
+            10,
+            &["deferUntil", "completeAt", "version", "description", "due"],
+        ) || !task_details(entry)
+            || (entry["kind"] != "task"
+                && (entry.get("description").is_some() || entry.get("due").is_some()))
             || entry.get("version").is_some_and(|version| {
                 entry["kind"] != "task" || !version.as_str().is_some_and(valid_chat)
             })
@@ -218,7 +258,21 @@ fn validate(document: &Value) -> Result<(), TrackerError> {
     let mut ids = HashSet::new();
     for event in events {
         let id = event["id"].as_str().ok_or(INVALID)?;
-        if !shape(event, 9, &["relations", "pending", "knownBy", "detached"])
+        if !shape(
+            event,
+            9,
+            &[
+                "relations",
+                "pending",
+                "knownBy",
+                "detached",
+                "aliases",
+                "taskRefs",
+            ],
+        ) || event.get("aliases").is_some_and(|v| !suggestions(v))
+            || event
+                .get("taskRefs")
+                .is_some_and(|v| !task_refs(v) || v.as_array().is_none_or(|a| a.len() > 64))
             || event.get("detached").is_some_and(|v| v != true)
             || event.get("relations").is_some_and(|v| {
                 !records(v, |link| {
@@ -380,6 +434,36 @@ mod tests {
             .collect();
         assert!(relations(&json!(&many[..256]), 256));
         assert!(!relations(&json!(many), 256));
+    }
+
+    #[test]
+    fn task_and_relationship_extensions_are_optional_and_bounded() {
+        let alias = json!({"name":"Alice", "alias":"Al"});
+        let link = json!({"from":"Al","to":"Bob","relation":"partner","editId":uuid::Uuid::new_v4().to_string()});
+        let update = json!({"ref":"thread-41","description":"Found a map","due":"Monday"});
+        let state = json!({"tasks":[],"completed":[],"relations":[link],"updates":[update],"aliases":[alias]});
+        assert!(valid_story(&state));
+        for (path, bad) in [
+            ("/relations/0/editId", json!("bad")),
+            ("/aliases/0/alias", json!("")),
+            ("/updates/0/description", json!("a".repeat(513))),
+            ("/updates/0/due", json!("d".repeat(129))),
+            ("/updates/0/ref", json!("bad/ref")),
+            ("/updates", json!([update, update])),
+        ] {
+            let mut changed = state.clone();
+            *changed.pointer_mut(path).unwrap() = bad;
+            assert!(!valid_story(&changed), "{path}");
+        }
+        let mut doc = json!({
+            "base":"","baseThrough":null,"through":"5","prompt":"","remote":"","remoteThrough":null,
+            "map":{"people":[],"relations":[link]},
+            "events":[{"id":"scene","from":"1","to":"5","text":"She agreed.","title":"Promise",
+                "time":"","location":"","participants":["Alice"],"tags":[],"aliases":[alias],"taskRefs":["thread-41"]}]
+        });
+        validate(&doc).unwrap();
+        doc["events"][0]["taskRefs"] = json!(["thread-41", "thread-41"]);
+        assert!(validate(&doc).is_err());
     }
 
     #[test]

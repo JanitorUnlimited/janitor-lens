@@ -71,22 +71,32 @@ const lensInventory = (() => {
   }
 
   function stack(array,addition) {
-    const matches = array.filter(i=>same(i.owner,addition.owner) && same(i.name,addition.name) &&
-      i.category===addition.category && i.tags.length===addition.tags.length &&
-      i.tags.every(t=>addition.tags.includes(t)));
+    const peers = array.filter(i=>same(i.owner,addition.owner) && i.category===addition.category);
+    const matches = peers.filter(i=>same(i.name,addition.name) &&
+      i.tags.length===addition.tags.length && i.tags.every(t=>addition.tags.includes(t)));
     check(matches.length<=1,'Multiple identical stacks. Merge or rename them first.');
     const existing = matches[0];
     if (existing) existing.quantity = quantity(existing.quantity+addition.quantity);
-    else array.push(addition);
+    else {
+      // A tag (e.g. "$") can describe more than one account. Never credit
+      // one on a guess or mint another balance under a known alias.
+      if (addition.category==='currency') {
+        const claims=(item,name)=>item.tags.includes(fold(name)) ||
+          item.name.split(',').some(label=>same(label.trim(),name));
+        check(!peers.some(i=>claims(i,addition.name) || claims(addition,i.name)),
+          'Possible duplicate balance. Look up the currency and use its ID.');
+      }
+      array.push(addition);
+    }
   }
   function change(array,entry,missingLookup) {
     const {action,...op} = record(entry,['action','id','name','quantity','owner','category','tags','to']);
-    if (action==='add') {
-      check(!own(op,'id') && !own(op,'to'),'New items need a name. Lens assigns their ID.');
+    if (action==='add' && !own(op,'id')) {
+      check(!own(op,'to'),'New items need a name. Lens assigns their ID.');
       stack(array,item(op));
       return;
     }
-    check(action==='remove' || action==='transfer','Unknown inventory action.');
+    check(action==='add' || action==='remove' || action==='transfer','Unknown inventory action.');
     check(!own(op,'tags') && (action==='transfer')===own(op,'to'),'Invalid item change.');
     const id = own(op,'id') ? identifier(op.id) : null;
     const name = own(op,'name') ? label(op.name,80,'Item name') : null;
@@ -98,11 +108,17 @@ const lensInventory = (() => {
     check(matches.length,'The item is missing or belongs to a different owner.');
     check(matches.length===1,'Ambiguous inventory item. Use its ID.');
     const source = matches[0];
+    const count = quantity(op.quantity);
+    if (action==='add') {
+      check(!missingLookup || (missingLookup instanceof Set && missingLookup.has(source.id)),
+        'Look up the item before increasing its quantity by ID.');
+      source.quantity=quantity(source.quantity+count);
+      return;
+    }
     if (source.category==='currency') {
       check(!missingLookup || (missingLookup instanceof Set && missingLookup.has(source.id)),
         'Payment requires a currency lookup before spending.');
     }
-    const count = quantity(op.quantity);
     check(count<=source.quantity,'Insufficient '+(source.category==='currency' ? 'funds' : 'quantity')+
       '. Available '+source.quantity+', requested '+count+'.');
     source.quantity -= count;
@@ -170,7 +186,7 @@ const lensInventory = (() => {
     type:'function',
     function:{
       name:'inventory_search',
-      description:'Read one owner’s inventory. Specify at least one filter by category, partial name or tag. Omitted owner means user.',
+      description:'Read one owner’s inventory. Filter by category, name (partial name or exact tag alias) or exact tag. Case-insensitive names and tags. Omitted owner means user.',
       parameters:{
         type:'object',additionalProperties:false,
         properties:{
@@ -191,7 +207,7 @@ const lensInventory = (() => {
       const tag = own(args,'tag') ? normalizedTag(args.tag) : null;
       check(kind || name || tag,'Choose a category, name or tag.');
       const matches = items(state?.items || []).filter(i=>same(i.owner,who) &&
-        (!kind || i.category===kind) && (!name || fold(i.name).includes(name)) &&
+        (!kind || i.category===kind) && (!name || fold(i.name).includes(name) || i.tags.includes(name)) &&
         (!tag || i.tags.includes(tag)));
       const summary = [who,kind,name,tag && '#'+tag].filter(Boolean).join(' · ');
       return {result:{...args,owner:who,items:matches},summary:summary.slice(0,145)+' ('+matches.length+')'};
@@ -219,7 +235,7 @@ const lensInventory = (() => {
         'Use categories '+categories.join(', ')+'. Never guess. Prepare an unknown category and wait for the next turn to check affordability before completing a purchase.',
       'The final state may include "inventory":{"changes":[],"show":["food"],"prepare":["currency"]}. Omit unused keys. Show categories only on player request. Prepare categories for private use next turn.',
       'Record only completed actions, never plans or repeats. For a find or gift, no lookup is necessary. A change can be {"action":"add","owner":"user","name":"Bread","category":"food","quantity":1,"tags":["fresh"]}. Tags optional. Owner defaults to user. Use char or a character name for others.',
-      'Use action remove or transfer by returned id or exact name and category, e.g. {"action":"transfer","name":"Bread","category":"food","to":"Alice"}. Use positive whole counts. For purchases include payment (remove) and goods (add) together in changes. Changes are atomic.',
+      'For existing items use the returned id for add, remove or transfer, e.g. {"action":"add","id":"i_example","quantity":5}. Check the owner’s currency before crediting a balance. Without an id use the exact name and category. Never guess between accounts. Use positive whole counts. For purchases include payment (remove) and goods (add) together in changes. Changes are atomic.',
     ].join('\n');
   }
   // Keep diagnostics in saved state and tool responses stable across languages.

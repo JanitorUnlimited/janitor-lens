@@ -11,7 +11,7 @@
 
 Open Lens, sign in to JanitorAI and choose a chat. You can start reading with [JLLM](#using-jllm) or select an existing **Proxy** profile. To add a provider, [connect a model](#connect-a-model). Lens runs on your computer without a separate Lens server.
 
-Open **Lens Settings → Features** to choose which tools appear. Some tools also need to be enabled in the current chat. For example, to track the story clock, enable **Scene trackers**, open **Lens Settings → Trackers → Scene Tracking** in the chat and turn on tracking with **Date & Time** selected.
+After signing in, choose **Explore features** on the welcome card or open **Lens Settings → Features** at any time. Choosing either button on the card dismisses it for this account on this device. No tools turn on automatically. Some tools also need to be enabled in the current chat. For example, to track the story clock, enable **Scene trackers**, open **Lens Settings → Trackers → Scene Tracking** in the chat and turn on tracking with **Date & Time** selected.
 
 Each account has its own tabs, chat preferences, model assignments, memory, trackers, files, image settings and reference library. Signing out or changing accounts closes other tabs. Save drafts and edits first. Window size, theme, feature availability and the external browser proxy configuration are shared between accounts within one edition.
 
@@ -117,7 +117,7 @@ You can keep JanitorAI's own model for chat. Tabs, themes, chat search and manua
 
 **Edit** and **Delete** stay above the text where JanitorAI offers them. **Continue**, **Regenerate** and **More** stay below. Story hides the rating stars and keeps the reading position steady when earlier attachments load. On smaller screens, the compass opens the available story tools.
 
-**Enhanced Markdown** styles the site's rendered dialogue, asides, quotes, scene breaks, lists, tables and code. It leaves message text and copied content intact. Lens uses delayed activity indicators and respects the system’s reduced motion preference.
+**Enhanced Markdown** keeps line breaks within prose and adds space between paragraphs. It also styles dialogue, asides, quotes, scene breaks, lists, tables and code. Your sent and copied text stays intact. Lens uses delayed activity indicators and respects the system’s reduced motion preference.
 
 ## Chat controls
 
@@ -157,9 +157,13 @@ Enable **Dynamic Memory** in **Lens Settings → Features**, then open **☰ →
 3. Open a scene to edit its prose, title, time, location, participants or tags. **New** and **Edited** mark unsaved changes. **Regenerate** requests a new version of that scene. Compare both versions and choose **Keep original** or **Use revision**. The revision changes only this scene in your draft. **Undo** restores the state before the latest generation, revision, removal or change of starting point.
 4. Choose **Save to Janitor**. Lens joins the opening summary and scene paragraphs in chronological order and saves the plain text and last covered message through JanitorAI. Once confirmed, the summary stays in JanitorAI even if you remove Lens. A failed sync leaves a local draft you can retry. If another client changed the summary, compare the versions before choosing one.
 
-Generation uses new, loaded messages from the selected conversation, starting with the oldest. Each batch includes up to 64 turns, a short excerpt of the preceding recap, recent relationship updates, any open commitments and available tracker snapshots. Excluded turns, attachment contents and inventory lists are omitted. The model uses trackers for background and is instructed to leave hidden scores and mechanics out of the story. An unfinished scene can remain for next time. Check generated details before saving. Changing a chat message leaves its saved recap intact.
+The default writing style asks for one short paragraph per memory, grouping related events in chronological order. It leaves precise details in scene metadata where possible. Your custom writing style stays in place. The estimated token count covers the opening summary and all scene paragraphs. It excludes metadata. Provider charges depend on the full requests and responses.
 
-**Regenerate** uses one provider request, which may incur a charge. It reads the current messages between the scene's saved boundaries and a short excerpt of the preceding recap. Load the original messages and select the saved reply first. To rewrite an entry, keep it until you review the revision. **Delete scene** removes the entry. Deleting the last scene moves the starting point back for the next generation. Deleting an earlier scene leaves the starting point unchanged.
+Lens starts with the oldest new messages loaded in this chat. Each batch includes a short recap excerpt, relevant names and aliases, recent relationships, open commitments and available tracker snapshots. If the provider advertises a large enough context window, Lens can send up to 160 turns per batch. With an unknown window, the limit is 64. Long messages can fill the available space sooner. Excluded messages, attachment contents and inventory lists stay out of the request. An unfinished scene can remain for next time. Check generated details before saving. Changing a chat message leaves its saved recap intact.
+
+**Regenerate** uses one provider request, which may incur a charge. It reads the current messages between the scene's saved boundaries and a short excerpt of the preceding recap. Load the original messages and select the saved reply first. To rewrite an entry, keep it until you review the revision.
+
+To remove memories, use **Delete scene** on one entry or **Select** to pick several. Shift-click selects a range. Choose **Delete** and review the estimated token savings, affected links and tasks, archived sources and where generation will resume. Removing scenes from the end moves that starting point back. Removing only earlier scenes leaves it unchanged. One **Undo** restores the whole selection before saving. The original chat messages stay in place.
 
 Lens stores the recap, writing preferences, message boundaries and scene details in the local `trackers.sqlite3` journal. Custom instructions and relevant tracker values go to the selected model during generation.
 
@@ -181,25 +185,27 @@ Lens tries to sync the revised prose through the site's summary editor. Open **C
 
 Open the checklist in the chat header to view **Tasks** for the whole story. The list and the character cards edit the same entries. Search by character or task, then use **Open**, **Scheduled**, **Deferred** or **Completed** to filter. Commitments from older summaries now appear here as tasks from a saved scene. You can assign an owner, edit the text or mark them complete. The original scene stays in the timeline.
 
+Open **Progress and deadline** to edit the latest details and a deadline in the story’s own words. This deadline does not close the task. Expand **Task history** to read linked scenes and updates available on the selected branch. A recalled scene can include a linked task’s current status and outcome when the audience can access both records.
+
 For a task, set an optional deferral or automatic completion using a story date such as `Day 5 14:30` or `2026-03-15`. Enable **Date & Time** and use the same calendar. A weekday alone or a missing time can leave a deadline waiting for a clearer timestamp. Moving the story clock backward reverses automatic completion. Manual completion remains in effect until you reopen the task. Reaching a deadline changes the task's status without generating a scene, spending inventory or asserting how a character completed it.
 
 ### Story updates
 
 To let the model manage the story as you chat, enable **Dynamic Memory** and **Scene trackers** under **Features**, then **Lens Settings → Trackers → Scene Tracking → Story updates**. This option starts off in each chat. It works before the first summary and independently of **Contextual recall** and tool calls.
 
-- A normal reply can create a task for a named character, complete a listed task or change a relationship in one direction. For example, Alice can promise to return a key to Bob. Later, handing it back can close the task. An intention alone should leave it open.
-- Lens sends a selection of up to 24 active tasks and 12 current relationships to the chat provider. This adds tokens to the same request. The model can close only tasks in that selection. It cannot change the schedule, ownership or visibility of an existing task.
-- Click a tracker card or choose **⋯ → Scene details** to inspect changes. Review, edit or reopen a task in **Tasks**. Under **All**, expand **Dismissed** to restore an automatic task you removed. Edit a relationship in **Memory map** to give your correction priority until you reset it.
+- A normal reply can create a task for a named character, update the progress or deadline of a listed task, complete it or change a relationship in one direction. For example, Alice can promise to return a key to Bob. Later, handing it back can close the task. An intention alone should leave it open.
+- Lens sends a selection of up to 24 active tasks and 12 current relationships to the chat provider. This adds tokens to the same request. The model can update or close only tasks in that selection. It cannot change the schedule, ownership or visibility of an existing task.
+- Click a tracker card or choose **⋯ → Scene details** to inspect changes. Review, edit or reopen a task in **Tasks**. Under **All**, expand **Dismissed** to restore an automatic task you removed. Use **Memory map** to review suggested aliases and lock relationships you want to keep fixed.
 - Changes take effect when the reply is saved. Selecting a different reply switches its automatic changes too. Invalid commands or a concurrent journal edit can leave a reply without story updates. Check the list if the prose and the recorded outcome differ.
 
 ### What the model can change
 
 | Action | Effect in Lens |
 |---|---|
-| Ordinary saved reply | Updates enabled tracker fields and can add, remove or transfer inventory items through a validated state block. With **Story updates** enabled, the model can also add or complete tasks and create, update or end directional relationships. A new story time can activate or complete a scheduled task. |
+| Ordinary saved reply | Updates enabled tracker fields and can add, remove or transfer inventory items through a validated state block. With **Story updates** enabled, the model can also add, update or complete tasks and create, update or end directional relationships. A new story time can activate or complete a scheduled task. |
 | Optional tool call | `inventory_search`, `memory_search` and `memory_read` read eligible local data. `web_search` asks the selected service for public background information. These tools share a limit of four calls per reply and cannot write to the journal. |
 | Generate memories or regenerate a scene | Proposes prose, time, place, participants, tags, restricted knowledge, directed relationship changes and unresolved commitments. Review and save to apply the draft. |
-| Manual editing | You control character profiles, aliases, relationship overrides, notes, manual memories, task ownership, scheduling, completion and visibility. Manual overrides take priority over generated links. |
+| Manual editing | You control character profiles, aliases, relationships, notes, manual memories, task ownership, scheduling, completion and visibility. You can lock a relationship to prevent future automatic changes. |
 
 For a short story, start with the recap. Add the clock, location and participants for continuity across scenes. Use tasks for explicit commitments that you want to manage. Inventory is useful when possession or quantity matters. Detailed source archives and lookups help with long histories and exact wording. They remain optional.
 
@@ -209,10 +215,12 @@ Click the connected dots in the top-right corner of a chat to open **Memory map*
 
 <img src="../screenshots/memory-map.png" alt="Editable memory map with five characters and directional links" width="810">
 
-1. Choose **Add character** and enter a name. Click a node to open the character’s card. Use the pencil to edit their name and aliases. Search works with either.
+1. Choose **Add character** and enter a name. Click a node to open the character’s card. Use **+ Add alias** or click the aliases under the name to edit them. The pencil also lets you edit the character’s name. Search works with either.
 2. Drag a character onto another, or choose **Relationships → Add**. The arrow points from the character whose perspective you are editing to the other person. You can enter a new name here. Check **Both directions** for a mutual relationship.
-3. Click a link to change or remove it. Manual details take priority over scene history until you remove or reset them. **Use model relationship** or **Use scene relationship** restores the recorded direction. **Related scenes** shows the story behind a character.
+3. Click a link to change or remove it. New edits allow future **Story updates** to change the relationship. Select **Lock against story updates** to keep it fixed. Manual links from earlier releases stay locked until you clear that box and save. Where available, **Use model relationship** or **Use scene relationship** restores the recorded direction. **Related scenes** shows the story behind a character.
 4. Choose **Save changes**. The map stays in this chat’s local journal and leaves Janitor’s summary and source archive intact. If Chat Memory has unsaved edits, use **Apply to draft** and save in Chat Memory after reviewing.
+
+When a character goes by another name, **Story updates** or memory generation can propose it under **Suggested aliases**. Click a suggestion to add it to the editor, check that it belongs to the same person, then choose **Done** and save. Suggestions alone do not merge characters or give them access to restricted memories.
 
 #### Backstory, notes and tasks
 
@@ -220,7 +228,7 @@ Select a character and choose **+ Memory**, **+ Note** or **+ Task**. Click **Do
 
 - Use **Memory** to record something that happened. Add an in-story time, location and other participants if known. These events stay separate from the generated timeline and have no source messages.
 - Use **Note** for background such as “His sister has been looking for him for five years.” Lens treats earlier character statuses as notes and converts them on the next map save.
-- Use **Task** for an intention such as “Buy water and return to camp.” The map shows how many tasks are open. Click the circle to complete a task or reopen it under **Completed tasks**. Deferred and completed tasks stay out of automatic recall and tool results.
+- Use **Task** for an intention such as “Buy water and return to camp.” The map shows how many tasks are open. Click the circle to complete a task or reopen it under **Completed tasks**. Deferred and completed tasks leave the active list. Linked memories can still show the task status.
 
 **Linked characters** shows a single entry on several cards. Editing it from any card updates the shared copy. **Visibility** controls how Lens uses it for **Contextual recall** and **Story updates**.
 
@@ -235,7 +243,7 @@ These settings apply to the entry itself. Names, links, messages and the Janitor
 ### Timeline and characters
 
 - Open a scene on the **Timeline**. **Sources** shows the original turns from the local archive or loaded history. **Changes** compares tracker values and inventory quantities for the exact saved reply versions. Missing snapshots mean that some changes may be unavailable.
-- Use **Relationships, knowledge & tasks** to correct generated metadata. A link from Alice to Bob only describes Alice's relationship to Bob. A later change replaces that direction. Leave the description empty to end a link. A saved scene can replace or clear the previous list of scene tasks. Lens skips this list for scenes with recorded story updates to avoid duplicates.
+- Use **Relationships, knowledge & tasks** to correct generated metadata. A link from Alice to Bob only describes Alice's relationship to Bob. A later change replaces that direction. Leave the description empty to end a link. A saved scene can replace or clear the previous list of scene tasks. Lens links recorded task changes to the scene and lets the writer capture other promises in the same scene. Review new tasks for duplicates before saving.
 - **Characters** shows the current relationships, open tasks and links back to their scenes. Expand **Relationship map** to follow arrows between characters. Click a name to focus on that character. Use **Character aliases** to group spelling variations. Editing or removing an event recalculates the graph. Existing scenes can be edited directly or individually regenerated to add new fields.
 
 ### Recall in chat
@@ -267,6 +275,8 @@ Settings, snapshots, message IDs and content fingerprints are stored in the loca
 
 Enable **Inventory** in **Lens Settings → Features**, then turn it on in **Scene Tracking**. Click its name to browse categories, set a starting balance or add an item. Use `user` for your persona, `char` for the main character or a name for another owner. Each of the 128 item slots holds a positive whole quantity and up to six optional tags. For example, give two keys the **Access** category and use the tags `home` and `vault` to distinguish them.
 
+Use one name per item. For example, enter **US Dollars** in **Item name**, choose **Currency** and put `usd, $, bucks, cash` in **Tags**. Commas in a name stay part of the name. A model search by name matches part of a name or a whole tag, ignoring case. A tag search requires the whole tag. Give separate balances distinct names. Lens lets the model use the returned item ID to credit, debit or transfer the right balance. If a new currency name matches an existing alias, Lens can reject the change to avoid creating a duplicate.
+
 Lens applies finds, transfers and spending from the hidden state at the end of a saved reply. The whole batch succeeds or fails together. An ambiguous item or insufficient funds leaves the inventory unchanged. The model can ask for specific categories to appear in the next request. A request to show a category also makes it available on the message card when tracker display is enabled.
 
 **Allow model lookups** starts off. Enable it for a chat model and proxy that support function calling. The model can call `inventory_search` to check one owner's items by category, name or tag before answering. Lens sends the matching records to the same provider. An inventory lookup round allows up to four searches and adds one generation request, which may incur additional charges. Memory and web search share that limit when enabled. While live lookups are enabled, Lens waits for the full reply so intermediate calls stay out of chat. If a proxy rejects tools, turn off lookups. Other request formats use next-turn category requests.
@@ -281,8 +291,9 @@ With live lookups, Lens requires a matching currency read before accepting a deb
 
 1. Enable **Image generation** in **Features**, then open a chat and select **Lens Settings → Models → Image generation**. Choose a saved proxy and an image model, then click **Save**. You can also assign **Image prompt** to a different text model.
 2. Click **Illustrate messages** beside the composer. Select one or more saved messages in any order. Shift-click selects a range. Click **Illustrate** to use the selected passages in story order and attach the picture to the latest one. Escape or **Cancel** returns to the draft. You can also highlight a passage with the mouse and click **Illustrate selection**. For a picture independent of the conversation, use **+ → Create image**.
-3. In **Describe**, optionally specify the focus of the picture. Choose a subject, art direction and aspect ratio. Add references if needed. **Preview prompt** calls the writer and opens its draft in **Prompt**. Edit the text before clicking **Generate image**. Clicking **Generate** directly from **Describe** runs both steps.
-4. To skip the writer, start in **Prompt** and enter the final text or select a saved prompt. Review the selected provider before generating. Both writing and rendering may incur charges. **Stop** cancels the local request. The provider may still bill for work already started.
+3. In **Describe**, choose the subject, art direction and aspect ratio. Add references if needed. For a scene, review the earlier message count and expand **Characters** to see which descriptions will go to the writer. Clear any you want to omit. Add missing appearance details in your request.
+4. Choose **Write prompt** to ask the text model for a draft. Review and edit the result in **Prompt**. To try another approach, use **Rewrite prompt**, adjust the instructions and choose **Write prompt** again. To skip the writer entirely, start in **Prompt** and enter the final text or select a saved prompt.
+5. Check the destination and choose **Generate image** when ready. Writing the draft never starts image generation on its own. Both writing and rendering may incur charges. **Stop** cancels the local request. The provider may still bill for work already started.
 
 <img src="../screenshots/illustrate.png" alt="Illustrating a map with the Object subject and Automatic art direction" width="484">
 
@@ -290,7 +301,7 @@ With live lookups, Lens requires a matching currency read before accepting a deb
 
 **Automatic** uses the scene and your request with a neutral prompt. In **Lens Settings → Image generation**, set **Preferred** and **Avoid** for all chats, or choose **This chat** to customize both fields for a conversation. Click **Save**. **Use global preferences** removes the override when saved. **Prompt writer instructions** edits the shared system prompt and can restore the default. These fields only go to the writer.
 
-Use **Describe → Art direction → + New** to save a direction with optional references. Choose **Automatic** to start a new direction, or **Edit** to update or copy a saved one. You can also manage directions from **Lens Settings → Image generation**. Lens keeps previously customized presets. The selected direction and aspect ratio are remembered per chat.
+Use **Describe → Art direction → + New** to save a direction with optional references. Choose **Automatic** to start a new direction, or **Edit** to update or copy a saved one. You can also manage directions from **Lens Settings → Image generation**. Lens remembers the direction, aspect ratio, earlier message limit and chosen reference destination per chat. Save recurring instructions and references in a preset. One-time requests and extra images stay with their illustration. Editing an older image leaves your defaults for new scenes in place.
 
 **Prompt → Save preset** saves exact text for reuse. In **Prompt** mode, write any reference instructions directly in the prompt using the numbers shown. Lens skips the writer and trims outer whitespace.
 
@@ -308,18 +319,20 @@ Choose up to four images and assign each a role. Use **Note** to specify which f
 | Both models | The writer can inspect previews and the image model can use the library copies. |
 | Prompt writer only | A vision-capable writer can describe the images for a renderer that takes text only. |
 
-Check the destinations before sending. **Preview prompt** contacts only the writer. In **Prompt** mode, **Send references to the image model** controls whether the prompt is accompanied by images. If a provider declines the request, Lens does not automatically resubmit it.
+Check the destinations before sending, especially after changing models. **Write prompt** contacts only the writer. In **Prompt** mode, **Send references to the image model** controls whether the prompt is accompanied by images. If a provider declines the request, Lens does not automatically resubmit it.
 
 The library is shared across chats of the same JanitorAI account on this device. Manage it from **Lens Settings → Image generation → Reference Library**. Deleting a library image can leave a missing reference in a preset or old generation. Choose **References → Edit** to remove or replace it.
 
 ### Variants and storage
 
-For an explicit message selection, the writer receives the selected turns in chronological order. When illustrating highlighted text, it gets the message and up to five preceding turns. In both cases, Lens can add the historical date, place and participants if tracked, plus up to two eligible earlier scenes when memory recall is enabled. Lens shortens long excerpts and omits excluded messages, hidden alternatives, later turns and attachment contents. Standalone requests omit the story. The renderer receives no transcript.
+The writer receives your selected messages in chronological order. Highlighting text sends its surrounding message with the highlight as the focus. For background, Lens includes up to five earlier messages before the first selected turn by default. Choose **Selected only** to omit those messages or set a limit of 3, 5 or 10. Lens skips gaps between nonconsecutive selections. It can also include tracked time, place and participants, plus up to two eligible earlier scenes with memory recall enabled.
+
+Available character and persona descriptions provide appearance details. Lens uses message records to identify the persona in an earlier scene. Descriptions can be missing if the site hides them or Lens cannot match a persona. Lens shortens long excerpts and omits excluded messages, hidden alternatives, later turns and attachment contents. Standalone requests omit the story. The image model receives the final prompt and any references you chose to send it.
 
 Click an illustration and use the arrows to browse its versions. **Set as active** pins the chosen version below the matching message variant. **Hide from chat** removes the inline picture and keeps every version in **+ → Saved images**. Choose **Show in chat** there to restore one.
 
 - **Regenerate** uses the same final prompt and applicable references with the current image model.
-- **Reinterpret** opens a draft for another approach to the same moment. The writer receives the previous prompt when you click **Preview prompt** or **Generate**. For multi-message illustrations, Lens checks the original selection and asks you to reselect if a source has changed.
+- **Reinterpret** opens a draft for another approach to the same moment. The writer receives the previous prompt when you click **Write prompt**. For multi-message illustrations, Lens checks the original selection and asks you to reselect if a source has changed.
 - **Edit prompt** lets you revise the final text yourself.
 - **•••** offers **Save to library**, **Download** and **Delete** for the current picture. **Retry saving** retries local storage without contacting a model.
 
@@ -386,7 +399,7 @@ Use the URL copied from the intended edition. The public app listens on `127.0.0
 
 ## Updating Lens
 
-To check for updates, including the upgrade from RC7 (`0.6.2-rc.7`) to stable `0.6.2`, open **Lens Settings → About Lens → Check for updates in Lens tools**. In **Software updates**, click **Check for updates** if the new version is not already listed.
+To check for updates, open **Lens Settings → About Lens → Check for updates in Lens tools**. In **Software updates**, click **Check for updates** if the new version is not already listed.
 
 When a release is available, the sidebar shows a shortcut to the version and release notes. Save drafts and edits, then choose **Update… → Update & restart**. Lens checks the signature and signed version before replacing its macOS bundle or Linux AppImage, launching the Windows installer or requesting authorization for the Debian package. The operation leaves your local profile in place.
 

@@ -259,6 +259,7 @@ const lensMemoryChanges = (() => {
   }
 
   return {
+    effects,
     beforeDelete,
     afterDelete:(chat,ids,plan,observer)=>chat===plan.chat && settle(plan,ids,observer),
     failedDelete:(plan,ids)=>settle(plan,ids),

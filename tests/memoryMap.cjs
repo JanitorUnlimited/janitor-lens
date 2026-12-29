@@ -75,6 +75,9 @@ test('Keep after deleting every message carries the scene into the header, map a
   const {page,panel,get}=await open(t,story,{storyTime:'Day 1',opening});
   assert.match(await get('subtitle').textContent(),/In this scene/);
   assert.equal(await get('name').inputValue(),'Daniel');
+  assert.equal(await get('editAliases').textContent(),'+ Add alias');
+  await get('editAliases').click();
+  assert.ok(await get('aliases').evaluate(el=>el.matches(':focus')));
   await page.keyboard.press('Escape');
   await panel.waitFor({state:'detached'});
   await page.locator('[data-lens-scene]').getByText('Day 6',{exact:true}).waitFor();
@@ -88,6 +91,10 @@ test('header edits an empty map with trackers off, restores and cancels without 
   await get('name').fill('Alice');
   await get('aliases').fill('Al');
   await panel.getByText('Add to map').click();
+  assert.match(await get('editAliases').textContent(),/^Al/);
+  await get('editAliases').click();
+  assert.equal(await get('aliases').inputValue(),'Al');
+  await get('editName').click();
   await get('addTask').click();
   await get('entryText').fill('Look for the key');
   await get('done').click();
@@ -96,6 +103,7 @@ test('header edits an empty map with trackers off, restores and cancels without 
   await get('to').fill('Bob');
   await get('relation').fill('friend');
   await get('both').check();
+  await get('locked').check();
   await get('done').click();
   assert.equal(await panel.locator('.edge').count(),2);
   await get('recall').check();
@@ -148,7 +156,8 @@ test('manual directional override, restore and narrow view preserve saved prose,
   assert.equal(saved.remote,story.remote);
   assert.equal(saved.through,story.through);
   assert.equal(saved.archive,true);
-  assert.deepEqual(saved.map.relations,[link('Alice','Bob','distrusts')]);
+  assert.ok(saved.map.relations[0].editId);
+  assert.deepEqual(saved.map.relations.map(({editId,...edge})=>edge),[link('Alice','Bob','distrusts')]);
   await trigger.click();
   await panel.locator('.edge').getByText('distrusts',{exact:true}).click();
   await panel.getByText('Use scene relationship').click();
@@ -365,6 +374,7 @@ test('automatic tasks and links are shared across cards, survive manual edits an
   await map.locator('#inspector').getByText('distrusts',{exact:true}).click();
   await map.getByText('Model · distrusts',{exact:true}).waitFor();
   await map.locator('#relation').fill('protects');
+  await map.locator('#locked').check();
   await map.locator('#done').click();
   await map.locator('#save').click();
   await map.waitFor({state:'detached'});
@@ -407,4 +417,27 @@ test('reopening a task completed by the model survives a reload on the same repl
   await panel.getByRole('checkbox',{name:/Complete task.*water/}).waitFor();
   assert.equal(await panel.locator('.entry-row').count(),1);
   assert.deepEqual(await page.evaluate(()=>calls),[]);
+});
+
+test('suggested aliases can be reviewed and a linked task exposes saved progress and scene',async t=>{
+  const doc=structuredClone(story);
+  doc.events[0].aliases=[{name:'Alice',alias:'Ally'}];
+  doc.events[0].taskRefs=['auto-abc'];
+  const opening={story:{tasks:[{id:'auto-abc',owner:'Alice',text:'Find the ledger'}],completed:[],relations:[],
+    updates:[{ref:'auto-abc',description:'Found a map',due:'Next week'}]}};
+  const {page,panel,get}=await open(t,doc,{opening,storyTime:'Day 2',updates:true});
+  await panel.getByText('+ Ally',{exact:true}).click();
+  assert.equal(await get('aliases').inputValue(),'Ally');
+  await get('options').getByRole('button',{name:'Done'}).click();
+  await panel.getByText('Find the ledger',{exact:true}).click();
+  assert.equal(await get('progressText').inputValue(),'Found a map');
+  await panel.getByText('Task history').click();
+  await panel.getByText('At the market',{exact:true}).click();
+  await panel.getByText('Alice met Daniel.',{exact:true}).waitFor();
+  await get('progressText').fill('Crossed the marsh');
+  await get('save').click();
+  await panel.waitFor({state:'detached'});
+  const saved=await page.evaluate(()=>db.document);
+  assert.equal(saved.aliases[0].aliases[0],'Ally');
+  assert.equal(saved.map.entries.find(e=>e.id==='auto-abc').description,'Crossed the marsh');
 });

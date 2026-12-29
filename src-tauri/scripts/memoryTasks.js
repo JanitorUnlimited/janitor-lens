@@ -120,7 +120,7 @@ const lensMemoryTasks = (() => {
         if (!query) return true;
         const source=draft.taskSource(entry.id);
         const names=[entry.owner,...entry.participants,...(source?.participants || [])];
-        return [entry.text,entry.location,source?.title,...names,...names.map(n=>draft.resolve(n))].some(matches);
+        return [entry.text,entry.description,entry.due,entry.location,source?.title,...names,...names.map(n=>draft.resolve(n))].some(matches);
       };
       for (const entry of [...draft.allEntries].reverse()) {
         if (entry.kind!=='task') continue;

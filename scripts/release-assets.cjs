@@ -66,7 +66,8 @@ function prepareUpdates(config, version, env = process.env) {
   const notes = env.LENS_RELEASE_NOTES?.trim() || 'Lens ' + version;
   assert.ok(notes.length <= 4000, 'Release notes must fit in 4000 characters');
 
-  return function packageUpdates(bundles,dist,commit) {
+  return function packageUpdates(bundles,dist,commit,{macOnly=false}={}) {
+    assert.equal(typeof macOnly,'boolean','Expected a boolean macOnly option');
     assert.equal(bundles.length,targets.length,'Expected both Mac architectures');
     const staging = fs.mkdtempSync(path.join(dist, '.update-'));
     try {
@@ -83,7 +84,7 @@ function prepareUpdates(config, version, env = process.env) {
       }
       // Copy the verified bytes into staging before signing. Never sign a
       // stale installer from another commit, version or target.
-      const downloads = [{
+      const downloads = macOnly ? [] : [{
         name: windows.setupName(config.productName,version),updater:windows.updater,inspect:windows.installerInfo
       },...linux.targets.map(({ext,updater})=>({
         name:linux.name(config.productName,version,ext),updater,

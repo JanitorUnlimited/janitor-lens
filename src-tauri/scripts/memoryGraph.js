@@ -64,6 +64,7 @@ const lensMemoryGraph = (() => {
       }
     }
     for (const event of events) {
+      if (editor) for (const a of event.aliases || []) names.name(a.name);
       names.list(event.participants);
       names.list(event.knownBy);
       // Omitted means no update. An explicit empty list closes all threads.
@@ -254,7 +255,7 @@ const lensMemoryGraph = (() => {
 
   // A tool can identify the subject but cannot grant itself access. Require
   // every actual participant, even when a narrator is also available.
-  function visibleEntries(document,context) {
+  function visibleEntries(document,context,history=false) {
     const entries = document.map?.entries;
     if (!entries?.length) return [];
     const audience = [...(context.participants || [])];
@@ -263,8 +264,27 @@ const lensMemoryGraph = (() => {
     const allow = access(new Names(document.aliases),{...context,pov:null,participants:audience});
     const active=e=>!e.done && (!(e.deferUntil || e.completeAt) ||
       ['open','scheduled'].includes(lensTaskSchedule.status(e,context.time)));
-    return entries.filter(e=>active(e) && (e.visibility==='context' ||
+    return entries.filter(e=>(history || active(e)) && (e.visibility==='context' ||
       e.visibility==='selected' && known && e.knownBy?.length) && allow(e));
+  }
+
+  // Resolve only the IDs linked by this scene, after checking the audience.
+  // Never expose local IDs or put completed tasks back on the active list.
+  function taskStatus(document,context,event) {
+    if (!event.taskRefs?.length) return;
+    const ids=new Set(event.taskRefs);
+    const tasks=[];
+    for (const e of visibleEntries(document,context,true)) {
+      if (e.kind!=='task' || !ids.has(e.id)) continue;
+      const status=e.done ? 'completed' : (e.deferUntil || e.completeAt) ? lensTaskSchedule.status(e,context.time) : 'open';
+      const item={text:e.text.slice(0,128),status};
+      if (e.owner) item.owner=e.owner;
+      if (e.description && status==='completed') item.details=e.description.slice(0,240);
+      if (e.due && status!=='completed') item.due=e.due;
+      tasks.push(item);
+      if (tasks.length>=4) break;
+    }
+    return tasks.length ? tasks : undefined;
   }
 
   function entriesFor(document,context,names) {
@@ -285,6 +305,8 @@ const lensMemoryGraph = (() => {
     const text = entry.text.trim();
     const item = {kind:entry.kind,owner:names.name(entry.owner),
       text:text.length<=limit ? text : text.slice(0,limit-1).replace(/[\uD800-\uDBFF]$/,'')+'…'};
+    if (entry.description) item.description=entry.description;
+    if (entry.due) item.due=entry.due;
     if (entry.time) item.time=entry.time;
     if (entry.completeAt) item.completeAt=entry.completeAt;
     if (entry.location) item.location=entry.location;
@@ -362,6 +384,8 @@ const lensMemoryGraph = (() => {
         id:e.id,title:e.title,time:e.time,location:e.location,participants:names.list(e.participants),
         text:text.length<=850 ? text : text.slice(0,849).replace(/[\uD800-\uDBFF]$/,'')+'…'
       };
+      const tasks=taskStatus(document,context,e);
+      if (tasks) memory.tasks=tasks;
       const restriction = restrictedTo(e);
       if (restriction) memory.knownBy = names.list(restriction);
       else if (e.tags?.some(t=>tag(t)==='global')) memory.global = true;
@@ -373,7 +397,11 @@ const lensMemoryGraph = (() => {
   return {
     build:(events,aliases,map)=>project(events,new Names(aliases),map,true),
     canonical:(name,aliases)=>new Names(aliases).name(name),
+    resolver:aliases=>{
+      const names=new Names(aliases);
+      return name=>names.name(name);
+    },
     isAccessible:(event,context={},aliases)=>access(new Names(aliases),context)(event),
-    accessible,visibleEntries,select,lookup,active
+    accessible,visibleEntries,select,lookup,active,taskStatus
   };
 })();

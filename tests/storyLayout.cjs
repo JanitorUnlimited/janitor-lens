@@ -94,6 +94,32 @@ test('Story preserves Customize, supports the optional narrower column and keeps
   assert.equal(await first.locator('[role=separator]').isVisible(),true);
 });
 
+test('Enhanced Markdown keeps literal breaks, rendered br and paragraph gaps distinct',async t=>{
+  const page=await story(t);
+  const layout=await page.locator('li').first().locator('._messageBody_x').evaluate(el=>{
+    const markup='<p>One\nTwo</p><p>One\n\nThree</p><p>One<br>\nTwo</p>'+
+      '<blockquote><p>One\nTwo</p></blockquote><ul><li><p>One\nTwo</p></li></ul><pre>One\nTwo</pre>';
+    el.innerHTML=markup;
+    const inspect=()=>{
+      const blocks=Array.from(el.querySelectorAll('p,pre'));
+      const rects=blocks.map(p=>p.getBoundingClientRect());
+      const lines=blocks.map((p,i)=>{
+        const s=getComputedStyle(p);
+        const height=rects[i].height-parseFloat(s.paddingTop)-parseFloat(s.paddingBottom);
+        return Math.round(height/parseFloat(s.lineHeight));
+      });
+      return {lines,gap:rects[1].top-rects[0].bottom};
+    };
+    const before=el.innerHTML, on=inspect();
+    window.apply({markdown:false});
+    return {on,off:inspect(),same:before===el.innerHTML};
+  });
+  assert.deepEqual(layout.on.lines,[2,3,2,1,1,2]);
+  assert.ok(layout.on.gap>=18);
+  assert.equal(layout.off.lines[0],1);
+  assert.ok(layout.same);
+});
+
 test('dialogue stays inside both paragraph edges after a line break or inline formatting',async t=>{
   const page=await story(t);
   for (const width of [1250,340]) {

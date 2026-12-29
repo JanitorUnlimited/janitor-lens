@@ -38,6 +38,39 @@ async function setup(t){
   await open();
   return {page,open};
 }
+test('welcome links to Features after sign in, dismisses across tabs and stays per account',async t=>{
+  const {page,open}=await setup(t);
+  const welcome=page.locator('[data-lens-welcome]');
+  assert.equal(await welcome.count(),0);
+  const signIn=async (tab,id='123')=>{
+    await tab.evaluate(id=>fetch('/hampter/profiles/mine?account='+id),id);
+    await tab.waitForFunction(()=>rc.lensAccount.available);
+  };
+  await signIn(page);
+  await welcome.getByText('Добро пожаловать в Lens').waitFor();
+  await page.evaluate(()=>document.documentElement.lang='en');
+  await welcome.getByText('Welcome to Lens').waitFor();
+  const other=await page.context().newPage();
+  await other.goto(page.url());
+  await signIn(other);
+  const second=other.locator('[data-lens-welcome]');
+  await second.getByText('Выбрать функции').click();
+  await other.locator('[data-lens-advanced] #features').waitFor();
+  await welcome.waitFor({state:'detached'});
+  assert.equal(await second.count(),0);
+  assert.equal(await other.evaluate(()=>calls.some(c=>c.name==='lens_features' && c.payload?.key)),false);
+  await other.close();
+  await open();
+  await signIn(page);
+  assert.equal(await welcome.count(),0);
+  await open();
+  await signIn(page,'456');
+  await welcome.getByText('Закрыть').click();
+  assert.equal(await page.locator('[data-lens-advanced] dialog[open]').count(),0);
+  await open();
+  await signIn(page,'456');
+  assert.equal(await welcome.count(),0);
+});
 test('active site language drives settings, version and native menu without translating page data',async t=>{
   const {page}=await setup(t);
   await page.evaluate(()=>rc.lensAdvanced.settings('about'));

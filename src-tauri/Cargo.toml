@@ -1,6 +1,6 @@
 [package]
 name = "janitor-lens"
-version = "0.6.2"
+version = "0.6.3"
 authors = ["JanitorUnlimited <374921429+JanitorUnlimited@users.noreply.github.com>"]
 description = "Unofficial JanitorAI desktop companion with vision support"
 edition = "2021"

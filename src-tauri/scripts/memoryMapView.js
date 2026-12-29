@@ -88,6 +88,8 @@ const lensMapView = (() => {
       .row h3 { min-width:0; overflow-wrap:anywhere }
       .row h3:first-child { flex:1 }
       #inspector .title { font-size:17px; line-height:1.3; letter-spacing:-.25px }
+      #editAliases { align-self:flex-start; max-width:100%; margin:-12px 0 0 -7px; padding:5px 7px;
+        overflow-wrap:anywhere; text-align:start; font-weight:480 }
       .meta { margin-top:-9px; font-size:12px; color:var(--muted) }
       .editor { display:grid; gap:12px }
       .group { display:grid; gap:6px; border-top:1px solid var(--line); padding-top:12px }

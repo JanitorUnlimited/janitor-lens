@@ -43,8 +43,11 @@ class LensMapDraft {
     this.origins=projection.origins;
     this.modelLinks=projection.relations;
     // Live changes come after the saved scenes, before manual overrides.
-    const timeline=this.modelLinks.length ? [...events,{relations:this.modelLinks}] : events;
-    this.graph = lensMemoryGraph.build(timeline,aliases,{...map,entries:this.allEntries});
+    const suggestions=this.snapshot?.aliases || [];
+    const timeline=this.modelLinks.length || suggestions.length
+      ? [...events,{relations:this.modelLinks,aliases:suggestions}] : events;
+    this.overrides=lensStory.overrides(map,aliases,this.modelLinks);
+    this.graph = lensMemoryGraph.build(timeline,aliases,{...map,relations:this.overrides,entries:this.allEntries});
     this.inferred = lensMemoryGraph.build(timeline,aliases);
     this.labels = new Map(this.graph.characters.map(name=>[this.fold(name),name]));
     // Older journals can contain ambiguous nicknames. Resolve them with the
@@ -69,6 +72,17 @@ class LensMapDraft {
   link(from,to,list=this.graph.relations) {
     const a=this.key(from), b=this.key(to);
     return list.find(e=>this.key(e.from)===a && this.key(e.to)===b);
+  }
+  suggestions(name) {
+    const owner=this.key(name), found=new Map();
+    const add=({name,alias})=>{
+      const key=this.key(alias);
+      if (this.key(name)!==owner || key===owner || this.aliases.has(key) || alias.includes(',')) return;
+      if (!found.has(key)) found.set(key,alias);
+    };
+    for (const a of this.snapshot?.aliases || []) add(a);
+    for (const e of this.source.events) for (const a of e.aliases || []) add(a);
+    return [...found.values()].slice(0,8);
   }
   scenes(name) {
     const key = this.key(name);
@@ -123,12 +137,23 @@ class LensMapDraft {
     if (visibility==='selected' && !knownBy.length) throw new Error(draftText('Choose at least one character who knows this entry.'));
     const entry={id:input.id || crypto.randomUUID(),kind,owner,text,visibility,knownBy,time,location,participants,done};
     if (kind==='task') {
+      const authored=this.data.map.entries[index];
+      const detailsChanged=['description','due'].some(k=>input[k]!==undefined &&
+        input[k].trim()!==(previous?.[k] || ''));
+      const reopened=this.origins.get(entry.id)?.completedByModel && !done;
       if (previous?.version) entry.version=previous.version;
+      // Do not bake automatic progress into manual changes such as a
+      // checklist toggle. New details retire patches on older replies.
+      for (const key of ['description','due']) {
+        const value=(detailsChanged || reopened ? source[key] : authored?.[key])?.trim();
+        if (value && value.length>(key==='due'?128:512)) throw new Error(draftText('Task details are too long.'));
+        if (value) entry[key]=value;
+      }
+      if ((detailsChanged && previous) || reopened) entry.version=crypto.randomUUID();
       if (this.origins.get(entry.id)?.completedByModel) {
         // Reopening retires this completion. A simple text correction keeps
         // completion on its reply so it can still be rolled back.
-        if (!done) entry.version=crypto.randomUUID();
-        entry.done=false;
+        if (!detailsChanged || !done) entry.done=false;
       }
     }
     if (source.deferUntil || source.completeAt) Object.assign(entry,lensTaskSchedule.normalize(source));
@@ -241,7 +266,7 @@ class LensMapDraft {
       d.aliases = d.aliases.filter(a=>keep(a.name));
     });
   }
-  connect(from,target,relation,both=false) {
+  connect(from,target,relation,both=false,locked=true) {
     const name = this.name(target);
     const to = this.resolve(name) || name;
     const label = relation.trim();
@@ -250,9 +275,14 @@ class LensMapDraft {
     this.change(d=>{
       if (!this.resolve(to)) d.map.people.push({name:to,state:''});
       const upsert = (a,b)=>{
-        const link = this.link(a,b,d.map.relations);
-        if (link) link.relation=label;
-        else d.map.relations.push({from:a,to:b,relation:label});
+        let link = this.link(a,b,d.map.relations);
+        if (!link) {
+          link={from:a,to:b};
+          d.map.relations.push(link);
+        }
+        link.relation=label;
+        if (locked) delete link.editId;
+        else link.editId=crypto.randomUUID();
       };
       upsert(from,to);
       if (both) upsert(to,from);

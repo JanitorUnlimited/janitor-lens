@@ -418,3 +418,25 @@ test('renaming a character created by the model preserves links and task ownersh
   assert.equal(draft.data.map.entries.length,0);
   assert.deepEqual(draft.graph.characters,['Adele','Sam']);
 });
+
+test('progress edits supersede the selected automatic update, undo and reopening preserve the correct version',()=>{
+  const doc=journal();
+  const state={tasks:[{id:'auto-x',owner:'Bob',text:'Return the ledger'}],relations:[],completed:[],
+    updates:[{ref:'auto-x',description:'Got the book',due:'Friday'}]};
+  const draft=new Draft(doc,state);
+  assert.equal(draft.entries('Bob')[0].description,'Got the book');
+  draft.saveEntry({id:'auto-x',description:'Returned it'});
+  assert.equal(draft.entries('Bob')[0].description,'Returned it');
+  assert.equal(draft.entries('Bob')[0].due,'Friday');
+  draft.undo();
+  assert.equal(draft.entries('Bob')[0].description,'Got the book');
+  draft.saveEntry({id:'auto-x',done:true});
+  assert.equal(draft.data.map.entries[0].description,undefined);
+  const closed=new Draft(doc,{...state,completed:['auto-x'],aliases:[{name:'Guest',alias:'G'}]});
+  assert.deepEqual(closed.suggestions(closed.resolve('Guest')),['G']);
+  assert.equal(closed.resolve('G'),undefined);
+  const reopened=closed.saveEntry({id:'auto-x',done:false});
+  assert.equal(reopened.done,false);
+  assert.equal(reopened.description,'Got the book');
+  assert.equal(reopened.due,'Friday');
+});

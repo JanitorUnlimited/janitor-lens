@@ -239,6 +239,7 @@ const lensMemoryMap = (() => {
       const form=this.form(translateMarkup(`
         <div class="row"><h3 class="title"></h3>
           <button type="button" class="icon" id="editName" aria-label="Edit name and aliases" title="Edit name and aliases">${icon('edit')}</button></div>
+        <button id="editAliases" type="button" class="accent" aria-controls="identity"></button>
         <p id="subtitle" class="meta"></p>
         <div id="identity" class="editor">
           <label>Character name<input id="name" maxlength="128" placeholder="Character name"></label>
@@ -248,15 +249,22 @@ const lensMemoryMap = (() => {
           this.focus=draft.edit(name,get('name').value,get('aliases').value);
         });
       form.querySelector('h3').textContent=name || tr('New character');
-      get('subtitle').textContent=[...profile.aliases,...(this.present.some(p=>draft.resolve(p)===name)?[tr('In this scene')]:[])].join(' · ');
+      get('subtitle').textContent=this.present.some(p=>draft.resolve(p)===name) ? tr('In this scene') : '';
+      const aliases=get('editAliases');
+      aliases.textContent=profile.aliases.length ? profile.aliases.join(', ')+'  +' : tr('+ Add alias');
+      aliases.title=tr('Edit name and aliases');
+      aliases.hidden=creating;
       get('editName').hidden=creating;
       get('editName').setAttribute('aria-controls','identity');
       get('editName').setAttribute('aria-expanded','false');
-      get('editName').onclick=()=>{
-        get('identity').hidden=!get('identity').hidden;
-        get('editName').setAttribute('aria-expanded',String(!get('identity').hidden));
-        if (!get('identity').hidden) get('name').focus();
+      const identity=field=>{
+        get('identity').hidden=!field;
+        aliases.hidden=creating || !!field;
+        get('editName').setAttribute('aria-expanded',String(!!field));
+        if (field) get(field).focus();
       };
+      get('editName').onclick=()=>identity(get('identity').hidden ? 'name' : null);
+      aliases.onclick=()=>identity('aliases');
       get('identity').hidden=!creating;
       get('name').value=name;
       get('aliases').value=profile.aliases.join(', ');
@@ -284,6 +292,20 @@ const lensMemoryMap = (() => {
       get('options').hidden=true;
       get('options').append(done);
       form.addEventListener('input',()=>get('options').hidden=false);
+      const proposals=draft.suggestions(name);
+      if (proposals.length) {
+        const chips=element('div','','suggestions');
+        chips.append(element('small',tr('Suggested aliases')));
+        for (const alias of proposals) chips.append(button('+ '+alias,()=>{
+          identity('aliases');
+          const input=get('aliases');
+          const labels=input.value.split(',').map(s=>s.trim()).filter(Boolean);
+          if (!labels.some(s=>draft.fold(s)===draft.fold(alias))) labels.push(alias);
+          input.value=labels.join(', ');
+          input.dispatchEvent(new Event('input',{bubbles:true}));
+        }));
+        get('identity').before(chips);
+      }
       this.entries.show(form,name);
       const scenes=draft.scenes(name);
       if (scenes.length) {
@@ -317,6 +339,8 @@ const lensMemoryMap = (() => {
         const item=button('',()=>this.go(()=>this.relationship(edge.from===name?this.focus:edge.from,edge.to===name?this.focus:edge.to)));
         const description=element('div',edge.from+' → '+edge.to);
         description.append(element('small',edge.relation));
+        const override=draft.link(edge.from,edge.to,draft.overrides);
+        if (override && !override.editId) description.append(element('small',tr('Locked')));
         item.innerHTML=icon('arrow');
         item.prepend(description);
         group.append(item);
@@ -351,7 +375,7 @@ const lensMemoryMap = (() => {
       const from=draft.resolve(a), to=draft.resolve(b);
       if (!from) return this.profile(this.focus);
       const edge=to && draft.link(from,to);
-      const manual=to && draft.link(from,to,draft.data.map.relations);
+      const manual=to && draft.link(from,to,draft.overrides);
       const prior=to && draft.link(from,to,draft.inferred.relations);
       const back=()=>this.profile(this.focus);
       const form=this.form(translateMarkup(`
@@ -363,17 +387,19 @@ const lensMemoryMap = (() => {
           <div class="suggestions" id="choices"></div>
           <label>Relationship<input id="relation" maxlength="256" placeholder="e.g. trusts, owes a favor to"></label>
           <label class="tick"><input type="checkbox" id="both">Both directions</label>
+          <label class="tick"><input type="checkbox" id="locked">Lock against story updates</label>
           <p id="reverse" class="hint"></p>
         </div>
         <div class="buttons"><button type="button" id="cancel">Cancel</button><button type="submit" class="outline" id="done">Done</button></div>
         <div id="origin" class="group"></div>`),()=>{
-          draft.connect(from,get('to').value,get('relation').value,get('both').checked);
+          draft.connect(from,get('to').value,get('relation').value,get('both').checked,get('locked').checked);
           this.focus=from;
         });
       get('from').value=from;
       get('to').value=to || '';
       get('to').readOnly=!!to;
       get('relation').value=edge?.relation || '';
+      get('locked').checked=!!manual && !manual.editId;
       get('back').onclick=get('cancel').onclick=back;
       const preview=()=>{
         const value=get('to').value.trim(), target=draft.resolve(value);
@@ -410,7 +436,7 @@ const lensMemoryMap = (() => {
         if (manual) origin.append(button(model?tr('Use model relationship'):tr('Use scene relationship'),()=>{
           draft.unlink(from,to,true); back();
         },'accent','restore'));
-        else origin.append(element('p',tr('Your edits take priority over automatic updates.'),'hint'));
+        else origin.append(element('p',tr('New story events can change unlocked relationships.'),'hint'));
       }
       if (edge) origin.append(button(tr('Remove relationship'),()=>{
         this.confirm(tr('Remove ')+from+' → '+to+tr('? The other direction will stay unchanged.'),tr('Remove'),()=>{

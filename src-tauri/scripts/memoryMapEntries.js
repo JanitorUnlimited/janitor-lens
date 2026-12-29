@@ -107,6 +107,8 @@ class LensMapEntries {
           origin?.kind==='scene'?entryText('Saved scene'):'';
         label.append(element('span',[editor.taskList?'':this.types[kind].label,by,...who,source,audience,time,location].filter(Boolean).join(' · ')));
         item.append(label,element('span',entry.text,'entry-text'));
+        if (entry.description) item.append(element('small',entry.description));
+        if (entry.due) item.append(element('small',entryText('Due · ')+entry.due,'when'));
         if (kind==='task' && (entry.completeAt || entry.deferUntil)) {
           item.append(element('small',lensTaskSchedule.label(entry,now),'when'));
         }
@@ -167,6 +169,11 @@ class LensMapEntries {
         <label>${task?'Set on':'When'}<input id="entryTime" maxlength="256" placeholder="Optional"></label>
         <label>Location<input id="entryLocation" maxlength="256" placeholder="Optional"></label>
       </div>
+      ${task?`<details class="linked" id="progressFields">
+        <summary>Progress and deadline</summary>
+        <label>Current progress or outcome<textarea id="progressText" rows="2" maxlength="512"></textarea></label>
+        <label>Due (no automatic completion)<input id="taskDue" maxlength="128" placeholder="Optional"></label>
+      </details>`:''}
       <details class="linked" id="otherPeople">
         <summary>Linked characters</summary>
         <div class="name-field"><label>${memory?'Other participants':'Also show on these cards'}
@@ -194,7 +201,7 @@ class LensMapEntries {
       <div class="buttons"><button type="button" id="cancel">Cancel</button>
         <button type="submit" class="outline" id="done">${icon('check')}Done</button></div>`),()=>{
       entry=draft.saveEntry({id:entry?.id,kind,owner:assign?get('assignee').value:owner,text:get('entryText').value,
-        ...(task?{deferUntil:get('deferUntil').value.trim(),completeAt:get('completeAt').value.trim()}:{}),
+        ...(task?{description:get('progressText').value,due:get('taskDue').value,deferUntil:get('deferUntil').value.trim(),completeAt:get('completeAt').value.trim()}:{}),
         visibility:get('entryVisibility').value,knownBy:get('entryReaders').value,
         time:get('entryTime').value,location:get('entryLocation').value,
         participants:get('entryPeople').value,done:get('entryDone').checked});
@@ -232,12 +239,18 @@ class LensMapEntries {
     get('entryPeople').value=entry?.participants.map(n=>draft.resolve(n) || n).join(', ') || '';
     get('finished').hidden=!task;
     get('entryDone').checked=!!entry?.done;
-    if (task) this.schedule(entry);
+    if (task) {
+      this.schedule(entry);
+      get('progressText').value=entry?.description || '';
+      get('taskDue').value=entry?.due || '';
+      get('progressFields').open=!!(entry?.description || entry?.due);
+      if (entry) this.history(entry,scene);
+    }
     get('entryReaders').value=entry?.knownBy.join(', ') || '';
     const visibility=get('entryVisibility');
     visibility.value=entry?.visibility || 'context';
     const hints={
-      context:task?entryText('An intention for the story. Mark it complete to stop sending it to the model.'):
+      context:task?entryText('Completed tasks leave the active list. Linked memories can still show their outcome.'):
         entryText('Lens can include this as background when relevant.'),
       selected:entryText('Lens shares this only when every tracked participant is listed here. Without participants it stays local.'),
       hidden:entryText('Lens keeps this entry on this device. The model may still see names and relationships elsewhere.')
@@ -269,6 +282,40 @@ class LensMapEntries {
     form.addEventListener('input',validate);
     validate();
     get('entryText').focus({preventScroll:true});
+  }
+  history(entry,origin) {
+    const {element}=this.ui;
+    const {draft,editor}=this;
+    const history=element('details','','linked');
+    const add=(label,text)=>{
+      const row=element('details');
+      row.append(element('summary',label),element('p',text));
+      history.append(row);
+    };
+    for (const e of draft.source.events) {
+      if (e!==origin && e.taskRefs?.includes(entry.id)) add(e.title || entryText('Saved scene'),e.text);
+    }
+    // Read changes on demand from existing selected snapshots. Nothing is
+    // appended to the story, and discarded variants cannot enter this list.
+    const ref=entry.version || entry.id;
+    let last='',done=false;
+    const excluded=lensContext.read(editor.chat).excluded;
+    for (const row of lensHistory.list()) {
+      const state=lensTrackers.values(row)?.story;
+      if (!state || lensTrackers.replacing(row)) continue;
+      const change=state.updates?.find(u=>u.ref===ref) || state.updates?.find(u=>u.ref===entry.id);
+      const text=[change?.description,change?.due].filter(Boolean).join(' · ');
+      const complete=state.completed.includes(ref) || state.completed.includes(entry.id);
+      if (!excluded.has(row.id) && ((text && last!==text) || (complete && !done))) {
+        add([complete && entryText('Completed'),text].filter(Boolean).join(' · '),
+          lensMemoryArchive.clean(row.text).slice(0,1200));
+      }
+      last=text;
+      done=complete;
+    }
+    if (!history.childElementCount) return;
+    history.prepend(element('summary',entryText('Task history')));
+    editor.get('progressFields').after(history);
   }
   schedule(entry) {
     const {get}=this.editor;

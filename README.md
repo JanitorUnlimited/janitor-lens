@@ -6,11 +6,11 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/JanitorUnlimited/janitor-lens/releases/latest">Download Lens</a></strong> ·
+  <strong><a href="https://github.com/JanitorUnlimited/janitor-lens/releases/tag/v0.6.3">Download for macOS</a></strong> ·
+  <strong><a href="https://github.com/JanitorUnlimited/janitor-lens/releases/tag/v0.6.2">Windows &amp; Linux</a></strong> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="docs/guide/README.md">User guide</a> ·
-  <a href="README.ru.md" lang="ru">Русский</a><br>
-  <sub>macOS · Windows · Linux</sub>
+  <a href="README.ru.md" lang="ru">Русский</a>
 </p>
 
 ![A cat in chain mail asks a robot shopkeeper for a bonus. Beside the chat illustration, the inventory lists a fish, a tiny brass bell and three catnip left.](docs/screenshots/knight-at-the-shop.webp)
@@ -65,7 +65,7 @@ Choose [Illustrate messages](docs/guide/README.md#illustrate-a-scene) beside the
 
 ## Quick start
 
-Open **Assets** in the [latest stable release](https://github.com/JanitorUnlimited/janitor-lens/releases/latest). Select your platform below for installation instructions and details about macOS and Windows signing warnings.
+Open **Assets** in [Lens 0.6.3 for macOS](https://github.com/JanitorUnlimited/janitor-lens/releases/tag/v0.6.3) or [Lens 0.6.2 for Windows and Linux](https://github.com/JanitorUnlimited/janitor-lens/releases/tag/v0.6.2). Select your platform below for installation instructions and details about macOS and Windows signing warnings.
 
 | Platform | Download and install |
 | --- | --- |

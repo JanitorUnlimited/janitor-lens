@@ -103,5 +103,6 @@ const lensCapabilities = (() => {
     verify(p,feature);
     return t('{feature} verified.',{feature:t(fields[feature])});
   }
-  return {verify,catalog,describe,indicate,probe,vision};
+  const context=(url,model)=>catalogs.get(url)?.get(model)?.context;
+  return {verify,catalog,describe,indicate,probe,vision,context};
 })();

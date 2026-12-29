@@ -362,3 +362,20 @@ test('lookup tools cannot write tasks, links or notes and unknown tracker fields
     tasks:[{done:true}],pending:[],notes:['Again']}),{location:'Pier'});
   assert.deepEqual(f.journal,before);
 });
+
+test('old promises resolve against accessible tasks without exposing hidden tasks or storage IDs',async()=>{
+  const f=fixture(),doc=f.journal.document;
+  doc.events[0].taskRefs=['job123','job456','job789'];
+  doc.map={people:[],relations:[],entries:[
+    entry('job123',{kind:'task',text:'Find the hat',description:'Returned the hat',done:true}),
+    entry('job456',{kind:'task',text:'Invisible',visibility:'hidden',done:true}),
+    entry('job789',{kind:'task',text:'Restricted',visibility:'selected',knownBy:['Bob'],done:true})
+  ]};
+  const r=await f.request();
+  const result=await r.tools[0].execute({query:'hat'});
+  for(const payload of [r.system,JSON.stringify(result)]){
+    assert.match(payload,/Returned the hat/);
+    assert.match(payload,/"status":"completed"/);
+    assert.doesNotMatch(payload,/job123|job456|job789|Invisible|Restricted/);
+  }
+});

@@ -52,7 +52,7 @@ async function open(t,multiple=false) {
       if(cmd==='lens_fetch') {
         writes.push({body:JSON.parse(args.body),auth:args.authorization});
         args.channel.send({status:200,contentType:'application/json'});
-        args.channel.send({data:btoa(JSON.stringify({choices:[{message:{content:'A map on a wooden desk.'},finish_reason:'stop'}]}))});
+        args.channel.send({data:btoa(JSON.stringify({choices:[{message:{content:window.reply ?? 'A map on a wooden desk.'},finish_reason:'stop'}]}))});
         args.channel.send({done:true});
       }
       if(cmd==='generate_illustration') {
@@ -172,10 +172,12 @@ test('Illustrate selects nonadjacent messages in story order and remembers the s
   }));
   assert.deepEqual(await ui.locator('#excerpts p').allTextContents(),['The old gate.','A silver key.','A weathered map.']);
   await click('generate');
+  await ui.locator('#prompt').waitFor();
+  await click('generate');
   await ui.locator('#result[src]').waitFor();
   const snapshot=await page.evaluate(()=>({image:images[0],writer:JSON.parse(writes[0].body.messages[1].content)}));
-  assert.deepEqual(snapshot.writer.story.preceding.map(m=>m.text),['The old gate.','A silver key.']);
-  assert.equal(snapshot.writer.story.moment.text,'A weathered map.');
+  assert.deepEqual(snapshot.writer.story.scene.slice(0,-1).map(m=>m.text),['The old gate.','A silver key.']);
+  assert.equal(snapshot.writer.story.scene.at(-1).text,'A weathered map.');
   assert.doesNotMatch(JSON.stringify(snapshot.writer),/spoiler|private note|What did|draft/i);
   assert.deepEqual(snapshot.image.sources.map(s=>s.split(':')[0]),['20','22','26']);
   assert.equal(snapshot.image.anchor,snapshot.image.sources.at(-1));
@@ -185,7 +187,7 @@ test('Illustrate selects nonadjacent messages in story order and remembers the s
   await menu('Saved images');
   await click('reinterpret');
   await ui.locator('#total').waitFor();
-  await click('preview');
+  await click('generate');
   await ui.locator('#prompt').waitFor();
   assert.deepEqual(await page.evaluate(()=>JSON.parse(writes[1].body.messages[1].content).story),snapshot.writer.story);
   await page.evaluate(()=>localStorage.setItem('janitor-lens:context:2:123',JSON.stringify({excluded:['20','21']})));
@@ -225,6 +227,78 @@ test('Picker cancels cleanly, handles recycled messages, feature toggles and cha
   assert.equal(await page.evaluate(()=>renders.length+writes.length),0);
 });
 
+test('Review is mandatory after writing and rewriting. Failed requests preserve the draft and never render',async t=>{
+  const {page,ui,click}=await open(t);
+  await page.evaluate(()=>{
+    const store=document.querySelector('textarea').__reactFiber$test.memoizedProps.chatStore;
+    store.chatInfo.character={name:'Nora',description:'A green coat.'};
+    store.chatInfo.personas=[{id:42,name:'Noel',appearance:'A red scarf.'}];
+    store.messagesStore={messages:[{id:25,persona_id:42}]};
+  });
+  await illustrate(page);
+  assert.equal(await ui.locator('#contextCount').textContent(),'Context · 1');
+  assert.match(await ui.locator('#cardNames').textContent(),/Nora, Noel/);
+  await click('cardNames');
+  await ui.locator('#cards input').last().uncheck();
+  assert.equal(await ui.locator('#generate').textContent(),'Write prompt');
+  await ui.locator('#generate').dblclick();
+  await ui.locator('#prompt').waitFor();
+  assert.equal(await ui.locator('#generate').textContent(),'Generate image');
+  const request=await page.evaluate(()=>JSON.parse(writes[0].body.messages[1].content));
+  assert.deepEqual(request.story.characters,[{role:'character',name:'Nora',description:'A green coat.'}]);
+  assert.equal(request.story.context[0].text,'What did you find?');
+  await ui.locator('#prompt').fill('Carefully edited draft.');
+  await click('rewrite');
+  await page.evaluate(()=>window.reply='Error: server unavailable');
+  await click('generate');
+  await ui.locator('#status.error').waitFor();
+  assert.equal(await ui.locator('#generate').textContent(),'Retry');
+  assert.equal(await ui.locator('#prompt').inputValue(),'Carefully edited draft.');
+  await page.evaluate(()=>window.reply='A revised prompt.');
+  await click('generate');
+  await ui.locator('#prompt').waitFor();
+  assert.equal(await ui.locator('#prompt').inputValue(),'A revised prompt.');
+  assert.deepEqual(await page.evaluate(()=>[writes.length,renders.length]),[3,0]);
+  await click('generate');
+  await ui.locator('#result[src]').waitFor();
+  assert.equal(await page.evaluate(()=>renders[0].prompt),'A revised prompt.');
+  assert.doesNotMatch(await page.evaluate(()=>JSON.stringify(renders)),/scarf|coat|find/);
+});
+
+test('New scenes remember shape, context size and routing but never requests or one-off references',async t=>{
+  const {page,ui,click}=await open(t);
+  await page.evaluate(()=>{
+    const id=crypto.randomUUID();
+    shared.push({id,name:'Sample',role:'Style',image:document.createElement('canvas').toDataURL()});
+  });
+  await illustrate(page);
+  await ui.locator('#contextSize').selectOption('0');
+  await ui.locator('#aspect').selectOption('square');
+  await ui.locator('#request').fill('One-time description');
+  const add=async()=>{
+    await click('pickRefs');
+    const library=page.locator('[data-lens-references]');
+    await library.locator('.photo').click();
+    await library.locator('#apply').click();
+  };
+  await add();
+  await ui.locator('#referenceMode').selectOption('both');
+  await click('generate');
+  await ui.locator('#prompt').waitFor();
+  await click('generate');
+  await ui.locator('#result[src]').waitFor();
+  await click('editPrompt');
+  await ui.locator('#aspect').selectOption('landscape');
+  await click('close');
+  await illustrate(page);
+  assert.equal(await ui.locator('#aspect').inputValue(),'square');
+  assert.equal(await ui.locator('#contextSize').inputValue(),'0');
+  assert.equal(await ui.locator('#request').inputValue(),'');
+  assert.equal(await ui.locator('#refList img').count(),0);
+  await add();
+  assert.equal(await ui.locator('#referenceMode').inputValue(),'both');
+});
+
 test('Illustrate previews historical prose, saves presets, edits the final prompt, and regenerates independently',async t=>{
   const {page,ui,click}=await open(t);
   await illustrate(page);
@@ -245,7 +319,7 @@ test('Illustrate previews historical prose, saves presets, edits the final promp
   await ui.locator('#template').fill('Paint with ink on warm paper.');
   await click('savePreset');
   await ui.getByText('Preset saved on this device.').waitFor();
-  await click('preview');
+  await click('generate');
   await ui.locator('#prompt').waitFor();
   assert.equal(await ui.locator('#prompt').inputValue(),'A map on a wooden desk.');
   assert.equal(await ui.locator('#prompt').evaluate(el=>el.getRootNode().activeElement===el),true);
@@ -334,7 +408,7 @@ test('Standalone exact prompts bypass writing, survive refusal, retry saving wit
   assert.equal(await page.evaluate(()=>window.cancelled===renders.at(-1).id && images.length===1),true);
 });
 
-test('Create image keeps drafts when assigning a generator, saves and deletes a custom direction, then generates in one click',async t=>{
+test('Create image keeps drafts when assigning a generator, saves and deletes a custom direction, then waits for explicit confirmation',async t=>{
   const {page,ui,click,menu}=await open(t);
   await page.evaluate(()=>localStorage.removeItem('janitor-lens:models:1:chat:123'));
   await menu('Create image');
@@ -361,6 +435,8 @@ test('Create image keeps drafts when assigning a generator, saves and deletes a 
   await click('cancelPreset');
   assert.equal(await ui.locator('#sfw').count(),0);
   await click('generate');
+  await ui.locator('#prompt').waitFor();
+  await click('generate');
   await ui.locator('#result[src]').waitFor();
   const outcome=await page.evaluate(()=>({writer:writes[0].body,item:images[0],total:renders.length}));
   assert.equal(outcome.item.model,'second-model');
@@ -383,7 +459,7 @@ test('Selecting prose and choosing a file from the new menu both leave the compo
   const prose=page.locator('._messageBody_x p');
   await prose.dblclick({position:{x:40,y:8}});
   await page.getByRole('button',{name:'Illustrate selection'}).click();
-  await click('preview');
+  await click('generate');
   await ui.locator('#prompt').waitFor();
   const request=await page.evaluate(()=>JSON.parse(writes[0].body.messages[1].content));
   assert.equal(request.story.focus,'weathered');
@@ -424,6 +500,8 @@ test('Global preferences, custom directions and references reach only the intend
   await illustrate(page);
   await ui.locator('#style').selectOption({label:'Blueprint'});
   await click('generate');
+  await ui.locator('#prompt').waitFor();
+  await click('generate');
   await ui.locator('#result[src]').waitFor();
   const request=await page.evaluate(()=>writes[0].body.messages);
   assert.equal(request[0].content,'Return one concise image prompt.');
@@ -450,12 +528,12 @@ test('Global preferences, custom directions and references reach only the intend
   await click('savePreset');
   await ui.locator('#referenceMode').selectOption('both');
   await capture(ui.locator('dialog'),'selected');
-  await click('preview');
+  await click('generate');
   await ui.locator('#prompt').waitFor();
   const parts=await page.evaluate(()=>writes[1].body.messages[1].content);
   const data=JSON.parse(parts[0].text);
   assert.equal(data.previousPrompt,'A map on a wooden desk.');
-  assert.match(data.story.moment.text,/weathered/);
+  assert.match(data.story.scene.at(-1).text,/weathered/);
   assert.equal(data.references[0].role,'Composition');
   assert.equal(data.references[0].note,'Preserve the viewpoint.');
   assert.equal(parts[1].image_url.url,await page.evaluate(()=>shared[0].image));
@@ -473,6 +551,8 @@ test('Global preferences, custom directions and references reach only the intend
   await ui.locator('#refList img[src]').waitFor();
   await ui.locator('#referenceMode').selectOption('writer');
   await ui.locator('#request').fill('Lantern');
+  await click('generate');
+  await ui.locator('#prompt').waitFor();
   await click('generate');
   await ui.locator('#result[src]').waitFor();
   assert.equal(await page.evaluate(()=>renders[3].references),undefined);

@@ -7,10 +7,10 @@ const lensModelRoutes = (() => {
   const chat = () => lensAttachmentChat()?.id;
   const local = url=>typeof lensBridge!=='undefined' && !!lensBridge?.isRelay?.(url);
   const valid = value => typeof value==='string' && value.trim().length && value.length<=512 && !/[\x00-\x1f\x7f]/.test(value);
-  function configFor(id) {
+  function* stores(id) {
     if (!id || id!==chat()) return;
     const source=lensMemorySource.current(id);
-    if (source?.store.userStore?.config) return source.store.userStore.config;
+    if (source) yield {store:source.store.chatStore,user:source.store.userStore};
     // The summary panel need not have mounted. Find the current chat's
     // user store through the same component tree as the transcript.
     for (const selector of ['[data-chat-header]','[class*="_messageDisplayWrapper_"]','[class*="_chatInputInner_"] textarea','textarea']) {
@@ -23,9 +23,15 @@ const lensModelRoutes = (() => {
         const store=props?.chatStore ?? props?.summaryStore?.chatStore;
         if (String(store?.chatInfo?.chat?.id)!==id) continue;
         const user=store.userStore ?? store.summaryStore?.userStore ?? props.userStore;
-        if (user?.config) return user.config;
+        yield {store,user};
       }
     }
+  }
+  function configFor(id) {
+    for (const {user} of stores(id)) if (user?.config) return user.config;
+  }
+  function chatStoreFor(id) {
+    for (const {store} of stores(id)) if (String(store?.chatInfo?.chat?.id)===id) return store;
   }
   const proxy = cfg=>cfg?.api==='openai' && cfg.open_ai_mode==='proxy';
   function limited() {
@@ -179,6 +185,6 @@ const lensModelRoutes = (() => {
       destination:target.id!==from.id ? {url:target.url,key:keyOf(target.profile)} : null};
   }
   (typeof lensAccount!=='undefined' && lensAccount.onStorage || (fn=>window.addEventListener('storage',fn)))(e=>{ if (e.key?.startsWith(prefix)) changed(); });
-  return {Routes,assignment,resolve,limited,snapshot,label,keyOf,valid,
+  return {Routes,assignment,resolve,limited,snapshot,label,keyOf,valid,chatStoreFor,
     forget(id) { try { localStorage.removeItem(storage(id)); } catch {} }};
 })();

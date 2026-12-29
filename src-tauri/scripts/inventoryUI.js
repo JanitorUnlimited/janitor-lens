@@ -66,7 +66,9 @@ const lensInventoryUI = ({get,icon,open,dialog,symbol,save}) => {
           <div id="inventoryList"></div>
         </div>
         <form id="inventoryItem" hidden autocomplete="off">
-          <label>Item name<input name="name" required maxlength="80" placeholder="Gold coins"></label>
+          <label>Item name<input name="name" required maxlength="80" placeholder="Gold coins">
+            <span class="hint">Use one name, such as US Dollars. Put other names in Tags.</span>
+          </label>
           <div class="pair">
             <label>Category<select name="category">${options}</select></label>
             <label>Quantity<input name="quantity" type="number" min="1" max="2147483647" step="1" required></label>
@@ -75,7 +77,7 @@ const lensInventoryUI = ({get,icon,open,dialog,symbol,save}) => {
             <span class="hint">Use “user” for your persona, “char” for the main character or enter another character’s name.</span>
           </label>
           <label>Tags<input name="tags" maxlength="154" placeholder="Optional, separated by commas">
-            <span class="hint">Up to six tags of 24 characters each.</span>
+            <span class="hint">Enter up to six tags of 24 characters each, separated by commas. Example tags include usd, $, bucks, cash.</span>
           </label>
           <div class="save">
             <button type="button" id="deleteItem">Delete</button>

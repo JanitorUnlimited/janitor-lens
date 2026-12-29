@@ -6,6 +6,8 @@ const lensIllustrationPrompt = (() => {
 
 Interpret the user's request within the provided narrative context. Identify the intended subject, moment and underlying tone. Preserve established details and relationships unless the user requests otherwise.
 
+Illustrate the selected scene. Use earlier context to understand it. Character descriptions provide appearance only. Keep changes established in the scene and include only characters present in the intended image.
+
 Follow the user's artistic direction and preferences when provided. Use each visual reference according to its assigned purpose. Account for unwanted elements through omission or positive descriptions of suitable alternatives.
 
 Describe the resulting image in clear, concrete visual terms. Include only details that contribute to the intended image.
@@ -17,8 +19,8 @@ Return a single self-contained image prompt without commentary.`;
   function preferences(id) {
     try { return JSON.parse(localStorage.getItem(preference(id))) || {}; } catch { return {}; }
   }
-  function remember(id,{style,aspect}) {
-    try { localStorage.setItem(preference(id),JSON.stringify({style,aspect})); } catch {}
+  function remember(id,{style,aspect,referenceMode,contextSize}) {
+    try { localStorage.setItem(preference(id),JSON.stringify({style,aspect,referenceMode,contextSize})); } catch {}
   }
   function forget(id) {
     try { localStorage.removeItem(preference(id)); } catch {}
@@ -84,7 +86,51 @@ Return a single self-contained image prompt without commentary.`;
     return selected;
   }
 
-  async function scene(chat,row,selection,selected) {
+  // Only public descriptions and the user's own persona description are
+  // eligible. Never serialize a whole card, definition, scenario or prompt.
+  function characters(chat,turns,prior) {
+    const store=lensModelRoutes.chatStoreFor?.(chat);
+    const info=store?.chatInfo;
+    if (String(info?.chat?.id)!==chat) return [];
+    const cards=[];
+    function add(role,profile) {
+      if (!profile || profile.hidden || profile.is_hidden || profile.is_visible===false || profile.deleted || profile.is_deleted ||
+          profile.description_hidden || profile.hide_description ||
+          (role==='character' && (profile.is_private || profile.is_public===false || profile.visibility==='private'))) return;
+      const field=[profile.appearance,profile.physical_appearance,profile.description,profile.bio]
+        .find(s=>typeof s==='string' && s.trim());
+      const description=field && clip(clean(field),2400);
+      if (description) cards.push({role,name:typeof profile.name==='string' ? clip(profile.name,128) : '',description});
+    }
+    add('character',info.character ?? info.chat.character);
+    const ids=new Set(turns.filter(r=>r.role==='user').map(r=>r.id));
+    if (!ids.size) {
+      const user=prior.findLast(r=>r.role==='user');
+      if (user) ids.add(user.id);
+    }
+    // Match message IDs, not names. A chat's currently selected persona
+    // can differ from the persona speaking in an earlier scene.
+    const messages=store.messagesStore?.messages ?? store.summaryStore?.messagesToConsider;
+    if (!ids.size || !Array.isArray(messages)) return cards;
+    const users=new Set();
+    for (const entry of messages) {
+      for (const m of Array.isArray(entry) ? entry : [entry]) {
+        if (!m || !ids.has(String(m.id)) || m.is_bot || m.deleted || m.is_deleted ||
+            (m.chat_id!=null && String(m.chat_id)!==chat)) continue;
+        const id=m.persona_id ?? m.personaId ?? m.metadata?.persona_id;
+        if (id!=null) users.add(String(id));
+      }
+    }
+    const personas=Array.isArray(info.personas) ? info.personas : [];
+    for (const id of users) {
+      const persona=personas.find(p=>String(p?.id)===id) ??
+        (String(info.chat.persona?.id)===id ? info.chat.persona : null);
+      add('persona',persona);
+    }
+    return cards;
+  }
+
+  function sources(chat,row,selected,size=5) {
     const prefs=lensContext.read(chat);
     lensContext.ensureResolved?.(prefs);
     if (prefs.excluded.has(row.id)) throw new Error(t('Include this message in context before illustrating it, or use Prompt.'));
@@ -92,9 +138,22 @@ Return a single self-contained image prompt without commentary.`;
     const end=path.indexOf(row);
     if (end<0) throw new Error(t('Select the saved reply first.'));
     const rows=path.slice(0,end+1).filter(r=>!prefs.excluded.has(r.id));
-    const tail=rows.slice(-6);
-    const turns=selected || tail;
-    const tracking=enabled('trackers'), memory=enabled('memory');
+    const turns=selected || [row];
+    const index=rows.indexOf(turns[0]);
+    if (index<0) throw new Error(t('Context changed. Try again.'));
+    const prior=rows.slice(0,index);
+    const limit=[0,3,5,10].includes(size) ? size : 5;
+    const context=prior.slice(Math.max(0,prior.length-limit));
+    return {prefs,rows,turns,context,cards:characters(chat,turns,prior)};
+  }
+
+  async function scene(chat,row,selection,selected,contextSize,preview,omitCards) {
+    const {prefs,rows,turns,context,cards}=sources(chat,row,selected,contextSize);
+    if (preview && (preview.context.length!==context.length || preview.context.some((r,i)=>r!==context[i]) ||
+        JSON.stringify(preview.cards)!==JSON.stringify(cards))) throw new Error(t('Scene details changed. Review them and try again.'));
+    const visible=[...context,...turns];
+    const tail=visible.slice(-6);
+    const tracking=enabled('trackers'), memory=contextSize!==0 && enabled('memory');
     const state={};
     if (tracking) {
       const refs=await Promise.all(tail.map(async r=>({id:r.id,key:await lensTrackers.fingerprint(r)})));
@@ -111,21 +170,22 @@ Return a single self-contained image prompt without commentary.`;
     try {
       for (const r of lensMemorySource.current(chat)?.turns(true) || []) names.set(r.id,r.speaker);
     } catch { /* Optional display names can be unavailable during a page load. */ }
-    const describe=r=>({role:r.role,speaker:names.get(r.id),text:clip(clean(r.text),r===row || selected ? 16000 : 1600)});
-    const result={scene:state,preceding:turns.slice(0,-1).map(describe),moment:describe(row),focus:selection || undefined};
+    const describe=(r,limit)=>({role:r.role,speaker:names.get(r.id),text:clip(clean(r.text),limit)});
+    const result={scene:turns.map(r=>describe(r,16000)),context:context.map(r=>describe(r,4000)),
+      state,focus:selection || undefined,characters:cards.filter((_,i)=>!omitCards?.has(i))};
     // Use only dated, branch-safe scenes that have ended before this moment.
     // The global summary and today's graph may contain future developments.
     const journal=memory && await lensMemoryRecall.load(chat);
     if (journal?.document?.recall && !journal.branch && !journal.document.rollbackPending) {
-      const context={participants:state.participants || [],location:state.location,time:state.datetime,
-        text:selection || result.moment.text,through:row.id,recentIds:turns.map(r=>r.id)};
-      const doc=lensMemoryRecall.scope(journal.document,context,rows,prefs,null);
+      const recall={participants:state.participants || [],location:state.location,time:state.datetime,
+        text:selection || result.scene.at(-1).text,through:row.id,recentIds:visible.map(r=>r.id)};
+      const doc=lensMemoryRecall.scope(journal.document,recall,rows,prefs,null);
       const first=selected?.[0] || row;
       const prior=rows.slice(0,rows.indexOf(first));
       const older=id=>/^\d+$/.test(first.id) && /^\d+$/.test(id) ? BigInt(id)<BigInt(first.id) :
         prior.some(r=>r.id===id);
       doc.events=doc.events.filter(e=>!e.detached && older(e.to));
-      result.background=lensMemoryGraph.select(doc,context,undefined,2).map(e=>clip(clean(e.text),600));
+      result.background=lensMemoryGraph.select(doc,recall,undefined,2).map(e=>clip(clean(e.text),600));
     }
     const current=lensContext.read(chat);
     lensContext.ensureResolved?.(current);
@@ -188,6 +248,7 @@ Return a single self-contained image prompt without commentary.`;
   }
 
   async function write({chat,row,selection,selected,request,subject,preset,aspect,settings,previousPrompt,
+                        contextSize,scenePreview,omitCards,
                         references=[],referenceMode='image'},target,signal) {
     check(chat,row,signal,selected);
     if (!row && !request && !previousPrompt) throw new Error(t('Describe the image you want.'));
@@ -200,7 +261,7 @@ Return a single self-contained image prompt without commentary.`;
       }
     }
     const images=writer ? await pixels(references,true) : [];
-    const story=row ? await scene(chat,row,selection,selected) : undefined;
+    const story=row ? await scene(chat,row,selection,selected,contextSize,scenePreview,omitCards) : undefined;
     const prefs=settings?.custom ?? settings?.defaults;
     const input={request,subject,aspect,story,artDirection:preset?.prompt || undefined,
       preferred:prefs?.preferred || undefined,avoid:prefs?.avoid || undefined};
@@ -220,6 +281,9 @@ Return a single self-contained image prompt without commentary.`;
     check(chat,row,signal,selected);
     const response=await lensBridge.completion(connection(chat,'promptTarget',target),messages,signal);
     const prompt=clean(await lensMemorySource.completion(response,t('Image prompt generation')));
+    // Some relays put their error in a successful assistant message.
+    if (/^(?:(?:API |Provider |Proxy )?(?:error|ошибка)\s*(?:\d{3})?[:：]|HTTP(?:\/[\d.]+)?\s+[45]\d\d\b|\{\s*"error"\s*:)/i.test(prompt))
+      throw new Error(t('The writer returned an error instead of a prompt. Try again.'));
     if (!prompt || prompt.length>16000) throw new Error(t('The image prompt is empty or too long. Edit it manually or try a shorter preset.'));
     return prompt;
   }
@@ -236,5 +300,5 @@ Return a single self-contained image prompt without commentary.`;
         ...connection(chat,'imageTarget',target)});
     } finally { signal.removeEventListener('abort',abort); }
   }
-  return {Library,automatic,brief,avatars,preferences,remember,forget,anchor,restore,write,generate};
+  return {Library,automatic,brief,avatars,preferences,remember,forget,anchor,restore,sources,write,generate};
 })();

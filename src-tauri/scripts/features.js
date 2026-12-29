@@ -45,6 +45,59 @@ const lensFeatures = (() => {
   window.addEventListener('lens-refresh-features',refresh);
   window.addEventListener('pageshow',event=>{ if (event.persisted) refresh(); });
   const ready=refresh();
+  // This is a per-account introduction to the shared settings. Do not mark
+  // it seen when the session is still locked or a tab restores in background.
+  if (typeof lensAccount!=='undefined' && lensAccount.onStorage) {
+    const key='janitor-lens:welcome';
+    let panel, dismissed=false;
+    function hide() { panel?.remove(); panel=null; }
+    function welcome() {
+      if (!lensAccount.available || dismissed) return hide();
+      if (document.hidden) return;
+      try { if (lensAccount.storage.getItem(key)) return hide(); }
+      catch { return; }
+      if (panel) return;
+      panel=document.createElement('div');
+      panel.dataset.lensWelcome='';
+      const root=panel.attachShadow({mode:'open'});
+      root.innerHTML=`
+        <style>
+          :host { position:fixed; z-index:2147483645; top:max(64px,env(safe-area-inset-top));
+            inset-inline:12px; margin:auto; max-width:370px; color:var(--lens-text,#f4f3fa);
+            font:14px/1.45 system-ui,sans-serif; text-align:start }
+          section { background:var(--lens-surface,#2b2d31); border:1px solid var(--lens-line,#ffffff20);
+            border-radius:17px; box-shadow:0 10px 40px #0005; padding:17px 18px }
+          h2 { font-size:17px; font-weight:620; margin:0 }
+          p { color:var(--lens-muted,#c2c4cd); margin:5px 0 15px }
+          footer { display:flex; flex-wrap:wrap; gap:7px; justify-content:end }
+          button { padding:8px 12px; font:inherit; font-weight:550; border:0; border-radius:9px;
+            cursor:pointer; color:inherit; background:none }
+          button:hover { background:#ffffff14 }
+          #explore { color:#231d32; background:var(--lens-accent,#cebaff) }
+          button:focus-visible { outline:2px solid currentColor; outline-offset:2px }
+          @media(pointer:coarse) { button { min-height:44px } }
+        </style>
+        <section aria-labelledby="welcomeTitle" aria-live="polite">
+          <h2 id="welcomeTitle">Welcome to Lens</h2>
+          <p>Choose which features to show in your chats, including memory, scene trackers and illustrations.</p>
+          <footer><button type="button">Close</button><button type="button" id="explore">Explore features</button></footer>
+        </section>`;
+      document.body.append(panel);
+      lensT.bind(root);
+      root.addEventListener('click',event=>{
+        const button=event.target.closest('button');
+        if (!event.isTrusted || !button || !lensAccount.available) return;
+        dismissed=true;
+        try { lensAccount.storage.setItem(key,'1'); } catch {}
+        hide();
+        if (button.id==='explore') window.dispatchEvent(new CustomEvent('lens-show-settings',{detail:'features'}));
+      });
+    }
+    window.addEventListener('lens-profile',welcome);
+    document.addEventListener('visibilitychange',welcome);
+    lensAccount.onStorage(event=>{ if (event.key===key && event.newValue) hide(); });
+    ready.then(welcome);
+  }
   function mount(node) {
     for (const [name,rows] of sections) {
       const group=document.createElement('div');

@@ -6,6 +6,9 @@ function createLensMemoryUI(host, session) {
   const translateMarkup=tr.html || tr;
   const root = host.attachShadow({mode:'open'});
   const get = id=>root.getElementById(id);
+  // Match the chat meter's UTF-8 estimate. Count the exact plain-text recap.
+  const encoder = new TextEncoder();
+  const tokens = value=>Math.ceil(encoder.encode(value).length/4);
   const icons = {
     book:'M12 6C9 4 6 4 2 5v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1v14',
     style:'M3 7h3m6 0h9M3 17h9m6 0h3 M12 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0 M18 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
@@ -86,8 +89,20 @@ function createLensMemoryUI(host, session) {
       .editor { padding:0 10px 10px }
       .editor textarea { margin-top:0 }
       .editor .meta { border-top:1px solid var(--line); padding-top:9px }
-      #chapter { margin:14px 0 -7px; color:var(--muted); font-size:12px }
-      #older { margin:4px auto }
+      #chapter { margin:8px 0 -6px; color:var(--muted); font-size:12px }
+      #total:after { content:' · ' }
+      #tokens { font-variant-numeric:tabular-nums }
+      #select, #all { color:var(--accent) }
+      #older, #loadMore { margin:4px auto }
+      #choices { margin-top:10px; border:1px solid var(--line); border-radius:10px; overflow:hidden }
+      #choices button { width:100%; min-height:44px; padding:10px; border-radius:0; text-align:left }
+      #choices button + button { border-top:1px solid var(--line) }
+      #choices button > span { flex:1; min-width:0 }
+      #choices button::before { content:''; flex:none; width:17px; height:17px; border:1px solid var(--muted);
+        border-radius:6px; font-size:13px; font-weight:700; text-align:center }
+      #choices button[aria-pressed=true] { color:var(--ink); background:color-mix(in srgb,var(--accent) 10%,transparent) }
+      #choices button[aria-pressed=true]::before { content:'✓'; color:var(--paper); background:var(--accent); border-color:var(--accent) }
+      #question { white-space:pre-line }
       .range { font-size:11px; font-variant-numeric:tabular-nums }
       [data-regenerate] { color:var(--accent) }
       #review section { margin-top:12px; padding:11px; border:1px solid var(--line); border-radius:10px; background:var(--raised) }
@@ -162,11 +177,20 @@ function createLensMemoryUI(host, session) {
           <div class="editor"><textarea id="base" rows="5" aria-label="Opening summary" maxlength="1048576"
             placeholder="Write a summary here or generate memories from the chat."></textarea></div>
         </details>
-        <div class="line" id="chapter" hidden><span id="total"></span><span>Newest first</span></div>
+        <div class="line" id="chapter">
+          <span><span id="total"></span><span id="tokens" title="Estimated tokens in the opening summary and all scenes, excluding metadata."></span></span>
+          <button id="select">Select</button>
+        </div>
         <div id="events"></div>
         <button id="older" hidden>Show earlier scenes</button>
       </section>
       <section id="characters" hidden></section>
+    </main>
+    <main id="picker" hidden>
+      <div class="line"><h3>Select scenes</h3><button id="all">Select all</button></div>
+      <p>Newest first. Shift-click to select a range.</p>
+      <div id="choices"></div>
+      <button id="loadMore">Show earlier scenes</button>
     </main>
     <main id="review" hidden>
       <h3 tabindex="-1">${icon('book')}Review scene</h3>
@@ -180,6 +204,9 @@ function createLensMemoryUI(host, session) {
       <div id="reviewActions" class="line" hidden>
         <button id="discard">Keep original</button>
         <button id="accept" class="primary">Use revision</button>
+      </div>
+      <div id="selectionActions" class="line" hidden>
+        <button id="exitSelect">Cancel</button><button id="deleteSelection" class="danger"></button>
       </div>
       <div id="normal" class="line">
         <span id="dirty" role="status"></span>
@@ -195,25 +222,29 @@ function createLensMemoryUI(host, session) {
   const feedback=typeof lensFeedback!=='undefined' ? lensFeedback : null;
   feedback?.style(root);
   const confirmButton = root.querySelector('[data-confirm]');
+  let selected = null, lastIndex;
   function dismiss() {
-    get('normal').hidden = false;
+    get('normal').hidden = !!selected;
+    get('selectionActions').hidden = !selected;
     get('confirm').hidden = true;
     confirmButton.onclick = null;
   }
   function ask(question,label,action) {
     get('normal').hidden = true;
+    get('selectionActions').hidden = true;
     get('confirm').hidden = false;
     get('question').textContent = question;
     confirmButton.textContent = label;
     confirmButton.onclick = ()=>{ dismiss(); action(); };
-    get('back').focus({preventScroll:true});
+    get('back').focus();
   }
   get('back').onclick = dismiss;
   function onKeydown(e) {
-    if (e.key === 'Escape' && !get('confirm').hidden) {
+    if (e.key === 'Escape' && (!get('confirm').hidden || selected)) {
       e.preventDefault();
       e.stopPropagation();
-      dismiss();
+      if (get('confirm').hidden) exitSelect();
+      else dismiss();
     }
   }
   root.addEventListener('keydown',onKeydown);
@@ -222,7 +253,7 @@ function createLensMemoryUI(host, session) {
     const busy = session.busy;
     const generating = busy === 'generating';
     const preview = session.preview;
-    get('workspace').hidden = !!preview;
+    get('workspace').hidden = !!preview || !!selected;
     get('review').hidden = get('reviewActions').hidden = !preview;
     if (preview) get('normal').hidden = true;
     for (const button of root.querySelectorAll('[data-regenerate]')) button.disabled = !session.canRegenerate || button.hidden;
@@ -231,7 +262,10 @@ function createLensMemoryUI(host, session) {
     get('cost').hidden = !session.provider || !session.count;
     get('cancel').hidden = !generating;
     get('undo').hidden = !session.canUndo || !!busy;
-    get('copy').disabled = !session.summary.trim();
+    const text=session.summary;
+    get('copy').disabled = !text.trim();
+    get('tokens').textContent=tr('≈ {count} tokens').replace('{count}',tokens(text).toLocaleString(tr.locale || 'en-US'));
+    get('select').disabled=!!busy || !!session.stale || !!session.branchPending;
     get('save').disabled = !!busy || !session.canSave;
     get('save').textContent = busy === 'saving' ? tr('Saving…') : tr('Save to Janitor');
     feedback?.busy(get('save'),busy==='saving');
@@ -326,6 +360,88 @@ function createLensMemoryUI(host, session) {
     } catch { get('error').textContent = tr('Could not copy the summary.'); }
   };
 
+  // Selection lives only in this view. The journal changes once, when the
+  // user accepts the preview, so one Undo restores even a disjoint range.
+  function exitSelect() {
+    selected=null;
+    get('picker').hidden=true;
+    get('workspace').hidden=false;
+    get('choices').replaceChildren();
+    dismiss();
+    get('select').focus();
+  }
+  function selectionState() {
+    dismiss();
+    const events=session.document.events;
+    for (const choice of get('choices').children)
+      choice.setAttribute('aria-pressed',String(selected.has(choice.dataset.id)));
+    get('all').textContent=selected.size===events.length ? tr('Deselect all') : tr('Select all');
+    get('deleteSelection').disabled=!selected.size;
+    get('deleteSelection').textContent=tr('Delete ({count})').replace('{count}',selected.size);
+  }
+  function moreChoices() {
+    const {events}=session.document, choices=get('choices');
+    const start=events.length-1-choices.childElementCount;
+    for (let i=start;i>=Math.max(0,start-23);i--) {
+      const event=events[i], choice=document.createElement('button');
+      choice.dataset.id=event.id;
+      const title=document.createElement('span'), excerpt=document.createElement('small');
+      title.textContent=event.title || tr('Untitled scene');
+      excerpt.textContent=event.text.slice(0,200);
+      title.append(excerpt);
+      choice.append(title);
+      choice.onclick=e=>{
+        if (e.shiftKey && lastIndex!=null) {
+          for (let j=Math.min(i,lastIndex);j<=Math.max(i,lastIndex);j++) selected.add(events[j].id);
+        } else if (!selected.delete(event.id)) selected.add(event.id);
+        lastIndex=i;
+        selectionState();
+      };
+      choices.append(choice);
+    }
+    get('loadMore').hidden=choices.childElementCount===events.length;
+    selectionState();
+  }
+  get('select').onclick=()=>{
+    views.closeSources();
+    selected=new Set();
+    lastIndex=null;
+    get('workspace').hidden=true;
+    get('picker').hidden=false;
+    moreChoices();
+    get('choices').firstElementChild?.focus();
+  };
+  get('exitSelect').onclick=exitSelect;
+  get('loadMore').onclick=moreChoices;
+  get('all').onclick=()=>{
+    const {events}=session.document;
+    selected=selected.size===events.length ? new Set() : new Set(events.map(e=>e.id));
+    lastIndex=null;
+    selectionState();
+  };
+  function confirmRemoval(ids) {
+    const doc=session.document;
+    const {summary,through}=session.removal(ids);
+    const freed=tokens(session.summary)-tokens(summary);
+    const info=[tr('Remove selected scenes from the summary? Chat messages will stay.'),
+      tr('Estimated tokens freed · {count}').replace('{count}',freed.toLocaleString(tr.locale || 'en-US'))];
+    if (typeof lensMemoryChanges!=='undefined') {
+      const {links,tasks}=lensMemoryChanges.effects({document:doc,affected:ids},new Set());
+      info.push(tr('Relationships affected · {links}   Tasks affected · {tasks}').replace('{links}',links).replace('{tasks}',tasks));
+    }
+    const sources=[...ids].filter(id=>session.archived.has(id)).length;
+    if (sources) info.push(tr('Archived scenes removed on save · {count}').replace('{count}',sources));
+    if (through!==doc.through) {
+      info.push(through ? tr('Generation will resume after message {id}.').replace('{id}',through) :
+        tr('Generation will restart at the first available message.'));
+    } else info.push(tr('Generation will continue from the same point.'));
+    ask(info.join('\n'),tr('Delete ({count})').replace('{count}',ids.size),()=>{
+      if (selected) exitSelect();
+      session.removeMany(ids);
+    });
+  }
+  get('deleteSelection').onclick=()=>confirmRemoval(new Set(selected));
+
   // Keep comparisons for opened scenes across panel remounts. Undo and
   // regeneration can replace the scene object while keeping its ID.
   if (!lensSceneOriginals.has(session)) lensSceneOriginals.set(session,new Map());
@@ -380,8 +496,7 @@ function createLensMemoryUI(host, session) {
     regenerate.disabled = !session.canRegenerate;
     regenerate.onclick = ()=>{ dismiss(); session.generate(event); };
     remove.disabled = !!session.busy;
-    remove.onclick = ()=>ask(tr('Remove “')+(event.title || tr('Untitled scene'))+tr('” from this summary? To rewrite it instead, cancel and choose Regenerate.'),
-      tr('Delete scene'),()=>session.remove(event.id));
+    remove.onclick = ()=>confirmRemoval(new Set([event.id]));
     row.append(form);
   }
   function makeRow(event) {
@@ -418,6 +533,7 @@ function createLensMemoryUI(host, session) {
     if (destroyed) return;
     const {events,base,prompt} = session.document;
     if (!session.dirty) originals.clear();
+    if (selected && (session.busy || session.stale || session.preview)) exitSelect();
     if (session.busy) dismiss();
     get('source').textContent = session.provider ?
       tr(session.count===1?'{count} new message':'{count} new messages').replace('{count}',session.count)+' · '+session.provider :
@@ -431,7 +547,7 @@ function createLensMemoryUI(host, session) {
     if (!events.length && hadEvents !== false) get('intro').open = true;
     if (events.length && !hadEvents && !base.trim()) get('intro').open = false;
     hadEvents = !!events.length;
-    get('chapter').hidden = events.length === 0;
+    get('total').hidden = get('select').hidden = events.length === 0;
     get('total').textContent = tr(events.length===1?'{count} scene':'{count} scenes').replace('{count}',events.length);
     get('older').hidden = visible >= events.length;
     const current = new Map();

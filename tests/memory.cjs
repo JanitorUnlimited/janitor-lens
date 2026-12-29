@@ -54,9 +54,11 @@ async function open(t) {
         if (op.type==='load') {
           const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('They agreed to trade.'));
           const key=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
-          return {settings:{enabled:true,display:'bar',fields:[
+          const story=localStorage.fixtureTask ? {tasks:[{id:'local-task-id',owner:'Alex',text:'Pay Sam'}],
+            completed:[],relations:[]} : undefined;
+          return {settings:{enabled:true,story:!!story,display:'bar',fields:[
             {id:'location',name:'Location',enabled:true,type:'text',prompt:'Track',style:'plain',color:'#aabbcc'}
-          ]},entries:[{id:'3',key,values:{location:'Market'}}]};
+          ]},entries:[{id:'3',key,values:{location:'Market',story}}]};
         }
         const data = JSON.parse(localStorage[key] || '{"revision":0,"document":null}');
         if (op.type==='memoryload') return data;
@@ -174,6 +176,97 @@ test('Memory generates a draft for new turns, saves only prose and coverage, the
   await page.evaluate(()=>document.querySelector('._panel_x').dataset.section='api');
   await panel.waitFor({state:'detached'});
   assert.equal(await page.locator('._footer_x').isVisible(),true);
+});
+
+test('Timeline counts prose only and removes a range in one undoable edit with an explicit restart point',async t=>{
+  const {page,panel}=await open(t);
+  const draft=[
+    {from:1,to:1,title:'Arrival',text:'They arrived.'},
+    {from:2,to:2,title:'Trade',text:'They shook hands.',relations:[{from:'Sam',to:'Alex',relation:'friend'}]},
+    {from:3,to:3,title:'Evening',text:'Наступил вечер.'}
+  ];
+  await page.evaluate(events=>window.fake=JSON.stringify({events}),draft);
+  const control=id=>panel.locator('#'+id);
+  const confirm=panel.locator('[data-confirm]');
+  const count=async(...events)=>{
+    const text=['A previous scene.',...events.map(e=>e.text)].join('\n\n');
+    assert.equal(await control('tokens').innerText(),'≈ '+Math.ceil(Buffer.byteLength(text)/4)+' tokens');
+  };
+  await count();
+  await control('generate').click();
+  await panel.locator('[data-event]').first().waitFor();
+  await count(...draft);
+  await panel.locator('[data-event] > summary').first().click();
+  await panel.locator('[name=tags]').fill('meeting, extremely long metadata excluded from count');
+  await count(...draft);
+  draft[2].text+=' The bar closed.';
+  await panel.locator('[name=text]').fill(draft[2].text);
+  await count(...draft);
+  await control('save').click();
+  await panel.getByText('Saved in Lens and Janitor.').waitFor();
+  // The actual server queue can drop already covered turns.
+  await page.evaluate(()=>{
+    chat.chatStore.messagesStore={messages:chat.messagesToConsider};
+    chat.messagesToConsider=[];
+  });
+  const choices=panel.locator('#choices button');
+  await control('select').click();
+  await choices.nth(1).click();
+  await control('deleteSelection').click();
+  assert.match(await control('question').innerText(),/Relationships affected · 1.*same point/s);
+  await confirm.click();
+  await count(draft[0],draft[2]);
+  assert.ok(await control('generate').isDisabled());
+  await control('undo').click();
+  await count(...draft);
+  await control('select').click();
+  await choices.first().click();
+  await choices.nth(1).click({modifiers:['Shift']});
+  assert.equal(await control('deleteSelection').innerText(),'Delete (2)');
+  await control('deleteSelection').click();
+  assert.match(await control('question').innerText(),/resume after message 2/);
+  await control('back').click();
+  await control('deleteSelection').click();
+  await confirm.click();
+  await count(draft[0]);
+  assert.match(await control('source').innerText(),/2 new messages/);
+  await control('undo').click();
+  await count(...draft);
+  await control('select').click();
+  await control('all').click();
+  await control('deleteSelection').click();
+  await confirm.click();
+  await count();
+  assert.equal(await panel.locator('[data-event]').count(),0);
+  assert.equal(await page.evaluate(()=>writes.length),1);
+  await control('save').click();
+  await panel.getByText('Saved in Lens and Janitor.').waitFor();
+  assert.deepEqual(await page.evaluate(()=>writes.at(-1)),{summary:'A previous scene.',summary_chat_id:1});
+  assert.equal(await page.evaluate(()=>chat.chatStore.messagesStore.messages.length),5);
+  assert.match(await control('source').innerText(),/3 new messages/);
+});
+
+test('Memory attaches a recorded task to its original turn while a new commitment stays in the scene',async t=>{
+  const {page,panel}=await open(t);
+  await page.evaluate(()=>localStorage.fixtureTask='yes');
+  await page.reload();
+  await panel.locator('#generate').waitFor();
+  await page.evaluate(()=>{
+    window.fake=JSON.stringify({events:[{from:1,to:2,title:'Market',text:'They struck a bargain.',
+      pending:['Pay Sam','Visit the pier']}],deferredFrom:3});
+  });
+  await panel.locator('#generate').click();
+  await panel.locator('#save').click();
+  await panel.getByText('Saved in Lens and Janitor.').waitFor();
+  const result=await page.evaluate(()=>({
+    input:requests[0].messages[1].content,
+    scene:JSON.parse(localStorage.journal).document.events[0],prose:writes[0].summary
+  }));
+  assert.doesNotMatch(result.input,/local-task-id/);
+  assert.deepEqual(JSON.parse(result.input).turns[1].taskChanges,[{ref:'T1',action:'add',owner:'Alex',text:'Pay Sam'}]);
+  assert.ok(result.scene.taskRefs.includes('local-task-id'));
+  assert.deepEqual(result.scene.pending,['Visit the pier']);
+  assert.equal(result.prose,'A previous scene.\n\nThey struck a bargain.');
 });
 
 test('Failed sync restores Janitor, keeps a retryable draft and detects remote conflicts',async t=>{

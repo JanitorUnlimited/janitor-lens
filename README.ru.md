@@ -6,11 +6,11 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/JanitorUnlimited/janitor-lens/releases/latest">Скачать Lens</a></strong> ·
+  <strong><a href="https://github.com/JanitorUnlimited/janitor-lens/releases/tag/v0.6.3">Скачать для macOS</a></strong> ·
+  <strong><a href="https://github.com/JanitorUnlimited/janitor-lens/releases/tag/v0.6.2">Windows и Linux</a></strong> ·
   <a href="#быстрый-старт">Быстрый старт</a> ·
   <a href="docs/guide/README.md">Руководство (EN)</a> ·
-  <a href="README.md" lang="en">English</a><br>
-  <sub>macOS · Windows · Linux</sub>
+  <a href="README.md" lang="en">English</a>
 </p>
 
 ![Кот-рыцарь просит у робота-лавочника подарок к покупке. Рядом с иллюстрацией в чате виден инвентарь с рыбой, латунным колокольчиком и остатком кошачьей мяты.](docs/screenshots/knight-at-the-shop.webp)
@@ -65,7 +65,7 @@
 
 ## Быстрый старт
 
-Откройте **Assets** в [последнем стабильном выпуске](https://github.com/JanitorUnlimited/janitor-lens/releases/latest). По ссылкам в таблице вы найдёте инструкции по установке и пояснения к предупреждениям о подписи в macOS и Windows.
+Откройте **Assets** на странице [Lens 0.6.3 для macOS](https://github.com/JanitorUnlimited/janitor-lens/releases/tag/v0.6.3) или [Lens 0.6.2 для Windows и Linux](https://github.com/JanitorUnlimited/janitor-lens/releases/tag/v0.6.2). По ссылкам в таблице вы найдёте инструкции по установке и пояснения к предупреждениям о подписи в macOS и Windows.
 
 | Система | Установка |
 | --- | --- |

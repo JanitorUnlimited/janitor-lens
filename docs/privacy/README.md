@@ -9,8 +9,8 @@ Lens opens the live JanitorAI website. It has no separate Lens account or cloud 
 | Destination | What the service receives |
 |---|---|
 | JanitorAI | Sign-in, messages, proxy profiles including configured API keys, and the plain recap when you choose **Save to Janitor**. Messages can contain file markers such as `{{image:UUID}}`. The site can access the editor, paste events and displayed attachments. |
-| Model providers | The API key for their profile and the inputs for each request. Chat context can include earlier files, enabled avatars, memory, trackers and tool results. Summarizing can send selected turns, earlier recap passages and tracker data to a separate model. |
-| Illustration providers | **Preview prompt** already contacts the prompt writer with scene text and instructions. The image generator gets the final prompt. **Send images to** controls which models receive reference images. |
+| Model providers | The API key for their profile and the inputs for each request. Chat context can include earlier files, enabled avatars, memory, trackers and tool results. Summarizing can send selected turns, earlier recap passages, character names, aliases, relevant tasks and tracker data to a separate model. |
+| Illustration providers | **Write prompt** sends the selected scene, instructions, checked character descriptions and any enabled context (earlier messages, tracker values and relevant memories) to the prompt writer. Review the draft before sending the final prompt to the image generator. **Send images to** controls which models receive reference images. |
 | Web tools | When enabled, Keenable or Tavily receives the model’s search query or links selected for reading. Queries may reveal story details. Avoid sharing private links. Lens returns excerpts to the chat model and can save sources with the reply. |
 | GitHub | Lens checks for stable releases by default at most once a day. GitHub receives ordinary network information such as your IP address. The update request omits chat data, JanitorAI cookies, keys and local profile IDs. |
 

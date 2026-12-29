@@ -76,6 +76,27 @@ test('empty and unfinished input never trigger automatic retries or invent cover
   }
 });
 
+test('a known large memory model combines long turns while unknown providers keep the fallback budget',async()=>{
+  assert.match(defaultPrompt,/single paragraph of plain text/);
+  assert.match(defaultPrompt,/precise details to the metadata/);
+  const turns=rows(120);
+  for (const turn of turns) turn.text+=' '+'я'.repeat(650);
+  const read=async context=>{
+    const calls=[];
+    await generate({rows:turns,context,request:async({messages})=>{
+      const {turns:input}=JSON.parse(messages[1].content);
+      if (context===32768) assert.ok(Buffer.byteLength(JSON.stringify(messages))<49152);
+      calls.push(input.length);
+      return reply([event(1,input.length,{text:'Scene '+calls.length})]);
+    }});
+    assert.equal(calls.reduce((sum,n)=>sum+n,0),turns.length);
+    return calls;
+  };
+  assert.deepEqual(await read(131072),[120]);
+  assert.ok((await read(32768)).length>1);
+  assert.ok((await read(undefined)).length>1);
+});
+
 test('byte budget keeps whole messages, caps provider calls and exposes only the covered prefix',async()=>{
   const turns=rows(12);
   for (const turn of turns) turn.text='🎭'.repeat(8000);
@@ -142,16 +163,91 @@ test('structured changes keep direction, audience and open commitments across ba
   }
 });
 
-test('summarizing a tracked scene keeps its relationships without creating duplicate tasks',async()=>{
+const taskEngine=Function(['memoryGraph','story','memoryEngine'].map(name=>readFileSync(
+  resolve(__dirname,'../src-tauri/scripts/'+name+'.js'),'utf8')).join('\n')+
+  '\nreturn {generate:lensMemoryEngine.generate,threadId:lensStory.threadId}')();
+test('a tracked scene binds its story task and keeps an unrelated new promise',async()=>{
   const turns=rows(4);
+  const task={id:'auto-local-private-id',owner:'Alice',text:'Find water'};
   turns[1].storyTracked=true;
+  turns[1].storyAfter={tasks:[task],completed:[],updates:[{ref:task.id,due:'Day 2'}]};
+  turns[3].storyBefore=turns[1].storyAfter;
+  turns[3].storyAfter={tasks:[task],completed:[task.id]};
   const relations=[{from:'Al',to:'Bob',relation:'rival'}];
-  const draft=await generate({rows:turns,request:async({messages})=>{
+  const draft=await taskEngine.generate({rows:turns,request:async({messages})=>{
     const {turns:input}=JSON.parse(messages[1].content);
     assert.equal(input[1].storyTracked,true);
-    return reply([event(1,2,{relations,pending:['Find water']}),event(3,4,{text:'They set out for home.',pending:['Return home']})]);
+    assert.deepEqual(input[1].taskChanges,[{ref:'T1',action:'add',owner:'Alice',text:'Find water',due:'Day 2'}]);
+    assert.equal(input[3].taskChanges[0].action,'complete');
+    assert.doesNotMatch(messages[1].content,/auto-local-private-id/);
+    return reply([event(1,2,{relations,pending:['Find WATER','Return home']}),event(3,4,{text:'They found water.'})]);
   }});
-  assert.equal(draft.events[0].pending,undefined);
+  assert.deepEqual(draft.events[0].pending,['Return home']);
   assert.deepEqual(draft.events[0].relations,relations);
-  assert.deepEqual(draft.events[1].pending,['Return home']);
+  assert.deepEqual(draft.events[0].taskRefs,[task.id,taskEngine.threadId('Return home')]);
+  assert.deepEqual(draft.events[1].taskRefs,[task.id]);
+});
+
+test('only visible historical task records and verified short refs can cross the archive boundary',async()=>{
+  const turns=rows(4);
+  const task=id=>({id,text:'task '+id,owner:'Al'});
+  const manual=(id,visibility='context')=>({...task(id),kind:'task',version:'ver-'+id,visibility});
+  const map={entries:[manual('today'),manual('secret','hidden'),manual('edited','selected'),manual('note')],
+    dismissed:['dismissed']};
+  turns[0].blocked=new Set(['excluded']);
+  turns[0].storyBefore={tasks:['secret','edited','excluded','dismissed','closed','active'].map(task),
+    completed:['closed'],updates:[{ref:'ver-note',description:'Revised map'}]};
+  turns[2].storyBefore=turns[0].storyBefore;
+  turns[2].storyAfter={tasks:[...turns[0].storyBefore.tasks,task('later')],completed:['closed'],
+    updates:[...turns[0].storyBefore.updates,{ref:'active',description:'Get directions'}]};
+  const earlier=[{tags:['secret'],participants:['Bob'],pending:['Confidential errand']}];
+  const {events}=await taskEngine.generate({rows:turns,map,earlier,request:async({messages})=>{
+    const source=messages[1].content;
+    assert.doesNotMatch(source,/today|secret|edited|excluded|dismissed|closed|Confidential|ver-note/);
+    const {turns:input,previousState}=JSON.parse(source);
+    assert.deepEqual(previousState.tasks.map(t=>t.text),['task note','task active']);
+    assert.equal(input[2].taskChanges[1].description,'Get directions');
+    return reply([event(1,2,{taskRefs:['T1','T3','today','T999']}),event(3,4,{text:'They continued.'})]);
+  }});
+  assert.deepEqual(events[0].taskRefs,['note']);
+  assert.deepEqual(events[1].taskRefs,['later','active']);
+});
+
+test('an archive batch carries earlier aliases across a page boundary without restoring corrected links',async()=>{
+  const aliases=[{name:'Ada Grey',alias:'Firefly'}];
+  const relations=[{from:'Ada Grey',to:'Max',relation:'stranger'}];
+  let calls=0;
+  const {events}=await taskEngine.generate({rows:rows(65),corrections:[{...relations[0],relation:'friend'}],
+    request:async({messages})=>{
+      const {previousState}=JSON.parse(messages[1].content);
+      if (!calls++) return reply([event(1,64,{aliases,relations,participants:['Ada Grey','Max']})]);
+      assert.deepEqual(previousState.characters.find(p=>p.name==='Ada Grey').aliases,['Firefly']);
+      assert.deepEqual(previousState.relations,[]);
+      return reply([event(1,1,{text:'They met again.'})]);
+    }});
+  assert.equal(calls,2);
+  assert.deepEqual(events[0].aliases,aliases);
+});
+
+test('task status advances with each batch without disclosing a future completion',async()=>{
+  const turns=rows(65);
+  const open={tasks:[{id:'a',text:'Deliver parcel',owner:'Al'}],completed:[]};
+  turns[63].storyAfter=open;
+  turns[64].storyBefore=open;
+  turns[64].storyAfter={...open,completed:['a']};
+  let count=0;
+  const {events}=await taskEngine.generate({rows:turns,request:async({messages})=>{
+    const {turns:input,previousState}=JSON.parse(messages[1].content);
+    if (!count++) {
+      assert.equal(previousState,undefined);
+      assert.equal(input.at(-1).taskChanges[0].action,'add');
+      return reply([event(1,64,{pending:['Other errand']})]);
+    }
+    assert.deepEqual(previousState.pending,['Other errand']);
+    assert.deepEqual(previousState.tasks,[{ref:'T1',text:'Deliver parcel',owner:'Al'}]);
+    assert.equal(input[0].taskChanges[0].action,'complete');
+    return reply([event(1,1,{text:'Delivered.'})]);
+  }});
+  assert.equal(count,2);
+  assert.deepEqual(events[1].taskRefs,['a']);
 });

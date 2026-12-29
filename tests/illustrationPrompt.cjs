@@ -66,7 +66,7 @@ function fixture() {
       current:()=>({turns:()=>rows.map(r=>({id:r.id,speaker:r.role==='assistant'?'Sam':'Al'}))}),
       completion:async result=>result
     },
-    lensModelRoutes:{Routes:class {constructor(){Object.assign(this,f.routes);}},keyOf:profile=>profile.apiKey},
+    lensModelRoutes:{chatStoreFor:()=>f.store,Routes:class {constructor(){Object.assign(this,f.routes);}},keyOf:profile=>profile.apiKey},
     lensBridge:{completion:async(route,messages)=>{
       f.sends.push({route,messages});
       return '<think>notes</think> Faded ink on parchment. ';
@@ -96,11 +96,11 @@ test('Illustrate uses only visible history and relevant memories through the sel
   assert.match(f.input().artDirection,/Ink and wash/);
   const {story}=f.input();
   assert.equal(story.focus,'map');
-  assert.equal(story.moment.speaker,'Sam');
-  assert.match(story.moment.text,/Sam unfolds a map/);
-  assert.deepEqual(story.preceding.map(r=>r.speaker),['Sam','Al','Sam','Al','Sam']);
+  assert.equal(story.scene.at(-1).speaker,'Sam');
+  assert.match(story.scene.at(-1).text,/Sam unfolds a map/);
+  assert.deepEqual(story.context.map(r=>r.speaker),['Sam','Al','Sam','Al','Sam']);
   assert.deepEqual(f.refs.map(r=>r.id),['12','13','14','15','16','18']);
-  assert.deepEqual(story.scene,{datetime:'Day 2',location:'Inn',participants:['Sam']});
+  assert.deepEqual(story.state,{datetime:'Day 2',location:'Inn',participants:['Sam']});
   assert.deepEqual(story.background,['Sam bought a faded map.']);
   assert.doesNotMatch(messages[1].content,/excluded|future|private|hidden|detached|secret|spoilers|lens_state|file:|image:|Turn 1[01]/i);
   await f.draw(prompt);
@@ -123,8 +123,8 @@ test('Switching variants changes the illustration anchor and snapshot, stale or 
   assert.equal(f.sends.length+f.renders.length,0);
   f.replacing=false;
   await f.write({row:alternate,selection:''});
-  assert.equal(f.input().story.scene.location,'Castle');
-  assert.equal(f.input().story.moment.text,'Sam opens a book.');
+  assert.equal(f.input().story.state.location,'Castle');
+  assert.equal(f.input().story.scene.at(-1).text,'Sam opens a book.');
 });
 
 test('An unresolved branch, rollback or changed summary contributes no background',async()=>{
@@ -134,7 +134,7 @@ test('An unresolved branch, rollback or changed summary contributes no backgroun
     Object.assign(f.journal.document,change.document);
     await f.write();
     assert.equal(f.input().story.background,undefined);
-    assert.equal(f.input().story.scene.location,'Inn');
+    assert.equal(f.input().story.state.location,'Inn');
   }
 });
 
@@ -210,9 +210,10 @@ test('Explicit sources require the same path and variant, retain story order, an
   assert.deepEqual(await f.api.restore('123',item,f.controller.signal),selected);
   await f.write({selected,selection:''});
   const {story}=f.input();
-  assert.deepEqual(story.preceding.map(r=>r.text),['Turn 10','Turn 13']);
-  assert.equal(story.moment.text,'Sam unfolds a map. [Attachment omitted]');
-  assert.deepEqual(story.scene,{datetime:'Day 2',location:'Inn',participants:['Sam']});
+  assert.deepEqual(story.scene.slice(0,-1).map(r=>r.text),['Turn 10','Turn 13']);
+  assert.equal(story.scene.at(-1).text,'Sam unfolds a map. [Attachment omitted]');
+  assert.deepEqual(story.state,{location:'Inn',participants:['Sam']});
+  assert.deepEqual(story.context,[]);
   assert.doesNotMatch(JSON.stringify(story),/Turn 1[12456]|excluded|future|secret/i);
   await assert.rejects(f.write({selected:[selected[1],selected[0],selected[2]]}),/selected message changed/);
   f.rows[3]={...f.rows[3],variant:'alternate'};
@@ -222,12 +223,42 @@ test('Explicit sources require the same path and variant, retain story order, an
   assert.equal(f.sends.length+f.renders.length,1);
 });
 
+test('A single selected turn uses bounded earlier context, without unrelated messages or future personas',async()=>{
+  const f=fixture(), selected=[f.options.row];
+  f.store={
+    chatInfo:{chat:{id:123,persona:{id:5,name:'New persona',description:'New hair'}},
+      character:{name:'Sam',appearance:'Green coat',personality:'private instructions'},
+      personas:[{id:2,name:'Al',description:'Tall with dark hair'}, {id:5,name:'New persona',appearance:'New hair'}]},
+    messagesStore:{messages:[{id:15,persona_id:2},{id:17,persona_id:5},{id:19,persona_id:5}]}
+  };
+  await f.write({selected});
+  const {story}=f.input();
+  assert.equal(story.scene.length,1);
+  assert.equal(story.context.length,5);
+  assert.deepEqual(story.characters,[
+    {role:'character',name:'Sam',description:'Green coat'},
+    {role:'persona',name:'Al',description:'Tall with dark hair'}
+  ]);
+  assert.doesNotMatch(JSON.stringify(story),/private instructions|New persona|New hair|Excluded dialogue|Future/);
+  const preview=f.api.sources('123',selected[0],selected,3);
+  await f.write({selected,contextSize:3,scenePreview:preview,omitCards:new Set([0])});
+  assert.equal(f.input().story.context.length,3);
+  assert.deepEqual(f.input().story.characters,[story.characters[1]]);
+  f.store.chatInfo.character.is_private=true;
+  await assert.rejects(f.write({selected,contextSize:3,scenePreview:preview}),/details changed/);
+  f.store.messagesStore.messages=[];
+  await f.write({selected,contextSize:0});
+  assert.deepEqual(f.input().story.characters,[]);
+  assert.deepEqual(f.input().story.context,[]);
+  assert.equal(f.input().story.background,undefined);
+});
+
 test('Disabled image, tracker and memory features gate requests and scene enrichment',async()=>{
   const f=fixture();
   f.disabled.add('trackers');
   f.disabled.add('memory');
   await f.write();
-  assert.deepEqual(f.input().story.scene,{});
+  assert.deepEqual(f.input().story.state,{});
   assert.equal(f.input().story.background,undefined);
   assert.equal(f.reads,0);
   assert.equal(f.refs,undefined);

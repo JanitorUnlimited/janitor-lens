@@ -120,6 +120,14 @@ test('signed desktop releases bind all five formats to the same build',
     const create = () => prepareUpdates(config,version,{...env,LENS_RELEASE_NOTES:'Test notes'});
     const bundles = ['arm64','x86_64'].map(arch=>({arch,bundle}));
     const commit='a'.repeat(40);
+    // Platform-specific releases must never inherit older platform entries.
+    // The full release path still requires receipts for every other package.
+    fs.writeFileSync(path.join(dist,'latest.json'),'{"platforms":{"windows-x86_64":{}}}');
+    assert.throws(()=>create()(bundles,dist,commit),/ENOENT/);
+    create()(bundles,dist,commit,{macOnly:true});
+    const macOnly = JSON.parse(fs.readFileSync(path.join(dist,'latest.json')));
+    assert.deepEqual(Object.keys(macOnly.platforms),['darwin-aarch64','darwin-x86_64']);
+    assert.throws(()=>create()([bundles[0]],dist,commit,{macOnly:true}),/both Mac architectures/);
     const setup=windows.setupName('Lens',version);
     const fileName=path.join(dist,setup);
     const exe=fixtureNSIS();

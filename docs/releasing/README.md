@@ -62,6 +62,12 @@ TAURI_SIGNING_PRIVATE_KEY_PATH="$HOME/.tauri/janitor-lens/updater.key" \
 
 If needed, supply `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` through a local secret manager. Signatures authenticate updates independently of macOS Gatekeeper. The command signs both Mac archives, the Windows installer, the DEB and the AppImage, and writes a single `latest.json`. The release gates install the Mac packages in temporary directories and verify Linux and Windows signatures without executing those packages on the Mac. They reject modified packages and mismatched versions. Windows code signing and Apple notarization remain separate from the Lens updater key. Stop on any failure.
 
+### macOS-only hotfixes
+
+After `npm run build:mac`, use the same local signing environment with `npm run sign:mac` for a release limited to both Mac architectures. This command checks both installers in temporary directories. The manifest contains only the two signed Mac updates. Older Windows and Linux clients may report an update check error until a full desktop release is available. Link to the previous Windows and Linux downloads in the release notes and installation guides.
+
+For a Mac-only draft, omit Windows and Linux from the checksum command and the upload. Include the two ZIPs, two updater archives, two signatures, source ZIP, manifest and checksums. For a full desktop release, follow the sixteen-file procedure below.
+
 ## Review a draft
 
 Create a source archive of the same commit and a checksum list. Check the staged files for private data, credentials and development artifacts before uploading.

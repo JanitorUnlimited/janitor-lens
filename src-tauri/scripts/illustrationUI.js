@@ -21,11 +21,14 @@ class LensIllustrationUI {
       else if (this.editing && !this.managing) { e.preventDefault(); this.form(); }
     };
     this.dialog.onclose=()=>{ this.stop(); this.host.remove(); };
-    this.dialog.addEventListener('keydown',e=>e.stopPropagation());
+    this.dialog.addEventListener('keydown',e=>{
+      e.stopPropagation();
+      if (e.repeat && e.key==='Enter' && e.target===this.get('generate')) e.preventDefault();
+    });
     this.dialog.addEventListener('click',e=>{
       if (!e.target.closest('#moreActions')) this.get('moreActions').open=false;
       const action=e.target.closest('button')?.id;
-      if (!action || !e.isTrusted) return;
+      if (!action || !e.isTrusted || (action==='generate' && e.detail>1)) return;
       e.stopPropagation();
       this.action(action);
     });
@@ -35,7 +38,15 @@ class LensIllustrationUI {
       this.remember();
     };
     get('aspect').onchange=()=>this.remember();
-    get('referenceMode').onchange=()=>this.controls();
+    get('referenceMode').onchange=()=>{
+      this.referencePreference=get('referenceMode').value;
+      this.remember();
+      this.controls();
+    };
+    get('contextSize').onchange=()=>{
+      this.sceneDetails();
+      this.remember();
+    };
     get('sendRefs').onchange=()=>{
       get('referenceMode').value=get('sendRefs').checked ? 'image' : 'writer';
       this.controls();
@@ -44,13 +55,46 @@ class LensIllustrationUI {
       const preset=this.library.get(get('saved').value);
       if (preset) {
         get('prompt').value=preset.prompt;
+        this.written=this.renderFailed=false;
         this.source=null;
         this.setReferences(preset.references || [],'image');
       }
       this.controls();
     };
-    get('prompt').oninput=()=>{ get('saved').value=''; this.controls(); };
+    get('prompt').oninput=()=>{ get('saved').value=''; this.renderFailed=false; this.controls(); };
     this.excerpt();
+  }
+
+  sceneDetails() {
+    const {get,row,chat,selected}=this;
+    get('sceneDetails').hidden=!row;
+    if (!row) return;
+    const cards=get('cards');
+    let data;
+    try { data=lensIllustrationPrompt.sources(chat,row,selected,Number(get('contextSize').value)); }
+    catch (e) {
+      this.scenePreview=null;
+      get('sceneDetails').hidden=true;
+      this.status(e.message,true);
+      return;
+    }
+    get('contextCount').textContent=illustrationText('Context · {count}',{count:data.context.length});
+    const previous=this.scenePreview?.cards;
+    this.scenePreview={context:data.context,cards:data.cards};
+    if (JSON.stringify(previous)===JSON.stringify(data.cards)) return;
+    const label=card=>card.name || illustrationText(card.role==='character' ? 'Character' : 'Persona');
+    get('cardNames').textContent=data.cards.length ?
+      illustrationText('Characters')+' · '+data.cards.map(label).join(', ') : illustrationText('No descriptions available');
+    cards.replaceChildren();
+    for (const card of data.cards) {
+      const line=document.createElement('label'), check=document.createElement('input'), text=document.createElement('p');
+      check.type='checkbox';
+      check.checked=true;
+      line.append(check,label(card));
+      text.dir='auto';
+      text.textContent=card.description;
+      cards.append(line,text);
+    }
   }
 
   excerpt() {
@@ -93,6 +137,8 @@ class LensIllustrationUI {
     this.dialog.showModal();
     const settings=lensIllustrationPrompt.preferences(this.chat);
     if (['landscape','square','portrait'].includes(settings.aspect)) this.get('aspect').value=settings.aspect;
+    if ([0,3,5,10].includes(settings.contextSize)) this.get('contextSize').value=settings.contextSize;
+    if (['image','writer','both'].includes(settings.referenceMode)) this.referencePreference=settings.referenceMode;
     this.options(settings.style);
     this.models();
     if (!this.routes.promptTarget?.model && this.routes.imageTarget) this.direct=true;
@@ -132,8 +178,10 @@ class LensIllustrationUI {
     this.controls();
   }
   remember() {
+    if (this.original || this.managing) return;
     const {get}=this;
-    lensIllustrationPrompt.remember(this.chat,{style:get('style').value,aspect:get('aspect').value});
+    lensIllustrationPrompt.remember(this.chat,{style:get('style').value,aspect:get('aspect').value,
+      referenceMode:this.referencePreference,contextSize:Number(get('contextSize').value)});
   }
   status(text='',error=false) {
     if (error) {
@@ -147,6 +195,7 @@ class LensIllustrationUI {
     this.get('status').classList.toggle('error',error);
   }
   referenceMode() {
+    if (this.referencePreference) return this.referencePreference;
     if (this.direct) return 'image';
     const {promptTarget,imageTarget}=this.routes;
     if (lensCapabilities.vision(imageTarget,true)===false) return 'writer';
@@ -201,16 +250,20 @@ class LensIllustrationUI {
     get('exact').hidden=!direct;
     get('editSaved').hidden=!get('saved').value;
     get('editStyle').textContent=get('style').value===lensIllustrationPrompt.automatic.id ? illustrationText('+ New') : illustrationText('Edit');
-    get('preview').hidden=!!direct;
-    get('generate').textContent=direct ? illustrationText('Generate image') : illustrationText('Generate');
-    get('preview').disabled=!writer?.model;
-    get('generate').disabled=!image?.model || (!direct && !writer?.model);
+    get('rewrite').hidden=!direct || !this.written;
+    get('generate').textContent=(direct ? this.renderFailed : this.writeFailed) ? illustrationText('Retry') :
+      direct ? illustrationText('Generate image') : illustrationText('Write prompt');
+    get('generate').disabled=!image?.model || (direct ? !get('prompt').value.trim() : !writer?.model);
     get('regenerate').disabled=!image?.model;
     get('setup').hidden=!!image?.model && (direct || !!writer?.model);
     const missing=[!direct && !writer?.model && illustrationText('Image prompt'), !image?.model && illustrationText('Image generation')].filter(Boolean);
     get('setup').textContent=illustrationText('Set up {roles} in Models',{roles:missing.join(illustrationText(' and '))});
     const host=p=>new URL(p.url).host;
     const mode=get('referenceMode').value, refs=this.references.length;
+    // Capability hints are fallible. Keep the chosen destinations intact
+    // even if switching models makes one of them appear incompatible.
+    get('unsupported').hidden=!refs || !((!direct && mode!=='image' && lensCapabilities.vision(writer)===false) ||
+      (mode!=='writer' && lensCapabilities.vision(image,true)===false));
     get('refRouting').hidden=!refs || !!direct;
     get('manualRouting').hidden=!refs || !direct;
     get('sendRefs').checked=mode!=='writer';
@@ -238,6 +291,7 @@ class LensIllustrationUI {
   }
   form() {
     this.screen('compose',this.previousPrompt && !this.direct ? illustrationText('Reinterpret') : this.row ? illustrationText('Illustrate') : illustrationText('Create image'));
+    if (!this.direct) this.sceneDetails();
     this.get('request').placeholder=this.row ? illustrationText('Optional. What should the image focus on?') : illustrationText('Describe the image you want to create…');
   }
   editPreset(direct,newItem=false) {
@@ -317,37 +371,43 @@ class LensIllustrationUI {
     }
   }
 
-  async run(preview=false,prior=null) {
+  async run(prior=null) {
     const {get,chat,row,routes,selection,references,previousPrompt}=this;
     const direct=this.direct || !!prior;
     const spec={chat,row:prior ? null : row,selected:prior ? null : this.selected,selection,previousPrompt,
       request:get('request').value.trim(),subject:get('subject').value,
       aspect:prior?.aspect || get('aspect').value,preset:this.library.get(get('style').value),
       references:prior ? prior.references || [] : references, referenceMode:prior?.referenceMode || get('referenceMode').value};
-    const draftReady=await this.work(direct ? illustrationText('Creating image…') : illustrationText('Writing image prompt…'),async signal=>{
+    const busy=direct ? illustrationText('Creating image…') : illustrationText('Writing image prompt…');
+    get('generate').textContent=busy;
+    get('generate').disabled=true;
+    const draftReady=await this.work(busy,async signal=>{
       if (!direct) {
-        if (this.original?.sources && !spec.selected) {
-          spec.selected=await lensIllustrationPrompt.restore(chat,this.original,signal);
-          spec.row=this.row=spec.selected.at(-1);
-          this.selected=spec.selected;
-          this.excerpt();
-        }
+        if (spec.row && !this.scenePreview) throw new Error(illustrationText('Context changed. Try again.'));
+        spec.contextSize=Number(get('contextSize').value);
+        spec.scenePreview=this.scenePreview;
+        spec.omitCards=new Set();
+        get('cards').querySelectorAll('input').forEach((input,i)=>{ if (!input.checked) spec.omitCards.add(i); });
         spec.settings=await lensIllustrationSettings.load(chat);
-      }
-      const prompt=prior?.prompt || (direct ? get('prompt').value.trim() :
-        await lensIllustrationPrompt.write(spec,routes.promptTarget,signal));
-      if (signal.aborted) return;
-      if (!direct) {
+        const prompt=await lensIllustrationPrompt.write(spec,routes.promptTarget,signal);
+        if (signal.aborted) return;
+        // Freeze the destination the user accepted, even when it came
+        // from the capability hint. A model change must not add recipients.
+        if (references.length && !this.original) {
+          this.referencePreference=spec.referenceMode;
+          this.remember();
+        }
         this.source={subject:spec.subject,request:spec.request,style:spec.preset.name,styleId:spec.preset.id,selection};
         get('prompt').value=prompt;
         get('saved').value='';
-        this.direct=true;
+        this.written=this.direct=true;
+        this.writeFailed=this.renderFailed=false;
         this.form();
-        if (preview) return true;
+        return true;
       }
+      const prompt=prior?.prompt || get('prompt').value.trim();
       this.storageEpoch=await this.store.call('epoch');
       if (signal.aborted) return;
-      this.status(illustrationText('Creating image…'));
       const anchor=prior?.anchor ?? this.editAnchor ?? await lensIllustrationPrompt.anchor(spec.row);
       const sources=prior ? prior.sources : spec.selected ?
         await Promise.all(spec.selected.map(lensIllustrationPrompt.anchor)) : this.original?.sources;
@@ -361,6 +421,14 @@ class LensIllustrationUI {
       this.unsaved=data;
       await this.persist(signal);
     });
+    if (!prior && !this.unsaved && !this.viewing && get('status').classList.contains('error')) {
+      if (direct) this.renderFailed=true;
+      else {
+        this.writeFailed=true;
+        this.sceneDetails();
+      }
+    }
+    this.controls();
     // Focus only after work() has lifted the inert state of the editor.
     if (draftReady && this.dialog.open) get('prompt').focus();
   }
@@ -431,6 +499,7 @@ class LensIllustrationUI {
       this.previousPrompt=reinterpret ? item.prompt : null;
       this.editAnchor=item.anchor;
       this.source=item;
+      this.written=this.renderFailed=this.writeFailed=false;
       this.direct=!reinterpret;
       get('request').value=item.request || '';
       get('prompt').value=item.prompt;
@@ -458,14 +527,34 @@ class LensIllustrationUI {
     if (action==='editSaved' || action==='savePrompt') return this.editPreset(true,action==='savePrompt');
     if (action==='pickRefs' || action==='presetRefs') return this.pickReferences();
     if (['savePreset','copyPreset','removePreset'].includes(action)) return this.savePreset(action);
+    if (action==='rewrite') {
+      this.previousPrompt=get('prompt').value.trim();
+      this.direct=false;
+      this.form();
+      get('request').focus();
+      return;
+    }
     if (action==='describe' || action==='manual') {
+      // Edit prompt can open an old image without its source messages.
+      // Restore and display the exact selection before offering to write.
+      if (action==='describe' && this.original?.sources && !this.selected) {
+        return this.work(illustrationText('Opening illustration…'),async signal=>{
+          const sources=await lensIllustrationPrompt.restore(this.chat,this.original,signal);
+          if (signal.aborted) return;
+          this.selected=sources;
+          this.row=sources.at(-1);
+          this.direct=false;
+          this.excerpt();
+          this.form();
+        });
+      }
       this.direct=action==='manual';
       this.form();
       return;
     }
     if (action==='retrySave') return this.work(illustrationText('Saving illustration…'),signal=>this.persist(signal));
-    if (action==='preview' || action==='generate') return this.run(action==='preview');
-    if (action==='regenerate') return this.run(false,item);
+    if (action==='generate') return this.run();
+    if (action==='regenerate') return this.run(item);
     if (action==='download') return this.work(illustrationText('Exporting…'),()=>this.store.export(item.id));
     if (action==='editPrompt' || action==='reinterpret') return this.revise(item,action==='reinterpret');
     if (action==='activate' || action==='hide') {
@@ -548,6 +637,13 @@ LensIllustrationUI.template=`
   #excerpts { max-height:23dvh; overflow:auto; overscroll-behavior:contain }
   #excerpts p { margin:9px 0; font-size:13px }
   #excerpts p:last-child { color:var(--lens-text,#f4f3fa) }
+  #sceneDetails { margin:0 0 14px; padding:0 0 11px; border-bottom:1px solid var(--line) }
+  #sceneDetails select { height:32px; padding-block:4px }
+  #sceneDetails summary { margin-top:8px }
+  #cards { max-height:22dvh; overflow:auto }
+  #cards label { display:flex; align-items:center; gap:7px; margin-top:10px; cursor:pointer; font-size:13px; overflow-wrap:anywhere }
+  #cards input { accent-color:var(--accent); margin:0 }
+  #cards p { margin:3px 0 0 20px; white-space:pre-wrap }
   .between { justify-content:space-between; font-size:13px; font-weight:550; gap:6px }
   .between select { width:auto; font-weight:400; max-width:64% }
   #pickRefs,#presetRefs { color:var(--accent); background:color-mix(in srgb,var(--accent) 9%,transparent) }
@@ -633,6 +729,19 @@ LensIllustrationUI.template=`
       <details id="messages" hidden><summary id="total"></summary><div id="excerpts"></div></details>
       <div class="row modes"><button id="describe">Describe</button><button id="manual">Prompt</button></div>
       <div id="instructions">
+        <div id="sceneDetails" hidden>
+          <label class="row between"><span id="contextCount"></span>
+            <select id="contextSize" aria-label="Previous messages">
+              <option value="0">Selected only</option><option value="3">Up to 3 earlier</option>
+              <option value="5" selected>Up to 5 earlier</option><option value="10">Up to 10 earlier</option>
+            </select>
+          </label>
+          <details>
+            <summary id="cardNames"></summary>
+            <p>Checked descriptions go to the prompt writer. You can add appearance details in your request.</p>
+            <div id="cards"></div>
+          </details>
+        </div>
         <label for="request" class="label">What would you like to see?</label>
         <textarea id="request" maxlength="4000" rows="3" dir="auto"></textarea>
         <div class="grid spaced">
@@ -658,6 +767,7 @@ LensIllustrationUI.template=`
       </label>
       <label class="row" id="manualRouting" hidden><input type="checkbox" id="sendRefs">Send references to the image model</label>
       <p id="refNote"></p>
+      <p class="error" id="unsupported" hidden>A selected model may not support images. Check reference destinations.</p>
       <label class="row between spaced">Aspect ratio
         <select id="aspect" style="width:49%"><option value="auto">Auto</option><option value="landscape">Landscape</option>
         <option value="portrait">Portrait</option><option value="square">Square</option></select>
@@ -665,8 +775,8 @@ LensIllustrationUI.template=`
       <button id="setup" hidden></button>
       <footer>
         <p id="route"></p>
-        <button id="preview" aria-describedby="route">Preview prompt</button>
-        <button class="accent" id="generate" aria-describedby="route">Generate</button>
+        <button id="rewrite" hidden>Rewrite prompt</button>
+        <button class="accent" id="generate" aria-describedby="route">Write prompt</button>
       </footer>
     </section>
     <section id="editor" hidden>

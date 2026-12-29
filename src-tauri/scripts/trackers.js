@@ -496,7 +496,7 @@ const lensTrackers = (() => {
       // Never substitute a different swipe with the same message ID.
       return refs.map(ref=>ref && scene.entries.get(ref.id)?.get(ref.key));
     },
-    async memoryRows(rows) {
+    async memoryRows(rows,history) {
       const scene = session();
       if (!scene) return rows;
       await scene.tail;
@@ -504,16 +504,44 @@ const lensTrackers = (() => {
       const fields = scene.config.fields.filter(f=>allowed('trackers') && scene.config.enabled && f.enabled && f.type !== 'inventory');
       // Only carry values recorded for this particular version of the turn.
       // Never backfill older events with today's participants or inventory.
-      return Promise.all(rows.map(async row=>{
+      const prepared=await Promise.all(rows.map(async row=>{
         const variants = scene.entries.get(row.id);
         const values = variants?.get(await fingerprint(row));
         if (!values) return row;
         const state = fields.filter(f=>values[f.id] !== undefined).map(f=>[f.name,values[f.id]]);
-        // The archive needs to know that this turn was already managed,
-        // but must never copy the live task list or private map into prose.
         return {...row,...(state.length ? {scene:Object.fromEntries(state)} : {}),
-          ...(values.story ? {storyTracked:true} : {})};
+          ...(values.story ? {storyTracked:true,storyAfter:values.story} : {})};
       }));
+      if (!rows.length || !scene.current()) return rows;
+      // Snapshots are cumulative. Compare with the last *selected* snapshot
+      // before this slice, never with the current state at the end of the chat.
+      const enabled=allowed('trackers') && scene.config.enabled && scene.config.story;
+      const path=enabled && history ? history() : [];
+      let prior=enabled ? scene.values(opening)?.story : undefined;
+      for (let i=path.findIndex(r=>r.id===rows[0].id)-1;i>=0;i--) {
+        const variants=scene.entries.get(path[i].id);
+        const saved=variants?.get(await fingerprint(path[i]))?.story;
+        if (saved) { prior=saved; break; }
+      }
+      // An excluded turn can still be reflected in later cumulative records.
+      // Withhold those task references from this secondary provider.
+      const blocked=new Set();
+      if (enabled) for (const id of lensContext.read(scene.id).excluded) {
+        for (const {story} of scene.entries.get(id)?.values() || []) {
+          if (!story) continue;
+          for (const item of story.tasks) blocked.add(item.id);
+          for (const update of story.updates || []) blocked.add(update.ref);
+          for (const ref of story.completed) blocked.add(ref);
+        }
+      }
+      return prepared.map(row=>{
+        const {storyAfter,...turn}=row;
+        if (!enabled) return turn;
+        // These local-only references never enter the serialized turn.
+        const result={...turn,storyBefore:prior,storyAfter,blocked};
+        if (storyAfter) prior=storyAfter;
+        return result;
+      });
     },
     inventory:row=>session()?.inventory(row) ?? lensInventory.resolve(),
     story:(...args)=>session()?.story(...args),

@@ -9,6 +9,7 @@ const lensChatLayout = (() => {
   const turn = 'html[data-lens-adaptive] [data-lens-speaker]';
   const plainContent = turn+' [class*="_messageContent_"]:not([class*="_hasDecoration_"],:has([class*="_hasDecoration_"]))';
   const prose = 'html[data-lens-markdown] [class*="_messagesMain_"] [class*="_messageBody_"]';
+  const paragraph = 'p:not([class*="_messageBody_"] :is(li,blockquote,pre,td,th) p)';
   style.textContent = `
     html[data-lens-adaptive] {
       --lens-gutter:clamp(14px,16vw - 128px,210px);
@@ -122,9 +123,14 @@ const lensChatLayout = (() => {
       --lens-rule:color-mix(in srgb,currentColor 22%,transparent);
       --lens-paper:color-mix(in srgb,currentColor 6%,transparent);
     }
-    ${prose} p {
-      text-wrap:pretty; hanging-punctuation:none; margin-block:.48em;
+    ${prose} p { text-wrap:pretty; hanging-punctuation:none }
+    /* Janitor can keep literal newlines or render a break as <br> followed
+       by a newline. Preserve soft breaks once, and separate prose blocks
+       without expanding list items, quotes, or preformatted text. */
+    ${prose} ${paragraph}:not(:has(br)) {
+      white-space:pre-line; text-wrap:pretty;
     }
+    ${prose} p + ${paragraph} { margin-block-start:1em }
     ${prose} p:first-child { margin-top:0 }
     ${prose} em { opacity:.9 }
     ${prose} strong { font-weight:650 }

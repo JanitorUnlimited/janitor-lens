@@ -80,3 +80,41 @@ test('invalid commands are atomic and duplicate or dismissed commitments stay su
   assert.equal(dismissed.resolve({add:[item]}),undefined);
   assert.equal(dismissed.resolve({add:[{...item,owner:'Bob'}]}).tasks.length,2);
 });
+
+test('edits survive older snapshots and a later change follows its selected reply only',()=>{
+  const doc=journal(), link=relation=>({from:'Alice',to:'Bob',relation});
+  const old=turn(doc).resolve({relations:[link('enemy')]});
+  doc.map.relations=[{...link('friend'),editId:crypto.randomUUID()}];
+  const before=turn(doc,old);
+  assert.deepEqual(before.data.relations,[link('friend')]);
+  const next=before.resolve({relations:[link('enemy')]});
+  assert.deepEqual(turn(doc,next).data.relations,[link('enemy')]);
+  assert.deepEqual(turn(doc,old).data.relations,[link('friend')]);
+  assert.ok(!JSON.stringify(turn(doc,next).data).includes('editId'));
+  doc.map.relations=[link('ally')];
+  assert.equal(turn(doc,next).resolve({relations:[link('rival')]}),undefined);
+});
+
+test('updates use visible turn references only, preserve deadlines and respect completion and rewind',()=>{
+  const doc=journal([task('hidden',{visibility:'hidden'})]);
+  const start=turn(doc).resolve({add:[{owner:'Alice',text:'Find the crown',due:'Day 6'}]});
+  const ref=start.tasks[0].id;
+  assert.equal(start.updates[0].ref,ref);
+  const mid=turn(doc,start).resolve({update:[{ref:'T1',description:'Bought a map'}]});
+  assert.deepEqual(mid.updates,[{ref,due:'Day 6',description:'Bought a map'}]);
+  assert.equal(turn(doc,start).data.tasks[0].description,undefined);
+  const final=turn(doc,mid).resolve({update:[{ref:'T1',description:'Returned it to the king'}],complete:['T1']});
+  assert.equal(turn(doc,final).data.tasks.length,0);
+  assert.equal(story.project(doc,final).entries.at(-1).description,'Returned it to the king');
+  assert.equal(turn(doc,mid).data.tasks.length,1);
+  assert.doesNotMatch(JSON.stringify(turn(doc,mid).data),/auto-|hidden/);
+  for (const patch of [{ref:'hidden',description:'bad'},{ref:'T1',owner:'Bob'},{ref:'T1',description:'x'.repeat(513)}])
+    assert.throws(()=>turn(doc,mid).resolve({update:[patch]}));
+});
+
+test('suggested aliases do not silently grant access to restricted tasks',()=>{
+  const doc=journal([task('priv',{visibility:'selected',knownBy:['Alice']})]);
+  const state=turn(doc).resolve({aliases:[{name:'Al',alias:'Ally'}]});
+  assert.deepEqual(state.aliases,[{name:'Alice',alias:'Ally'}]);
+  assert.equal(turn(doc,state,['Ally']).data.tasks.length,0);
+});

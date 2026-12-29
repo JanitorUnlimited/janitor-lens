@@ -17,11 +17,11 @@ class LensMemoryJournal {
     if (this.stale) throw new Error(journalText('Reopen Chat Memory to review the current story.'));
     return (typeof lensAccount!=='undefined' ? lensAccount.invoke : window.__TAURI_INTERNALS__.invoke)('scene_trackers',{chat:this.source.chat,op});
   }
-  summaryBefore(index) {
-    const {base,events} = this.document;
-    return [base,...events.slice(0,index).map(e=>e.text)].filter(t=>t.trim()).join('\n\n');
+  recap(events) {
+    return [this.document.base,...events.map(e=>e.text)].filter(t=>t.trim()).join('\n\n');
   }
-  get summary() { return this.summaryBefore(); }
+  summaryBefore(index) { return this.recap(this.document.events.slice(0,index)); }
+  get summary() { return this.recap(this.document.events); }
   get target() {
     const text = this.summary;
     return {text,through:text ? this.document.through : null};
@@ -30,6 +30,11 @@ class LensMemoryJournal {
     return {text:this.document.remote,through:this.document.remoteThrough};
   }
   acknowledge(remote) {
+    // Saving a shorter recap may update the server watermark before Janitor
+    // refreshes its queue. Keep using the loaded branch through that gap.
+    const former=Number(this.document.remoteThrough);
+    if (Number(remote.through)<former) this.replayThrough=Math.max(this.replayThrough || 0,former);
+    else if (Number(remote.through)>=this.replayThrough) this.replayThrough=0;
     this.document.remote = remote.text;
     this.document.remoteThrough = remote.through;
   }
@@ -139,8 +144,11 @@ class LensMemoryJournal {
   get canUndo() { return !!this.previous; }
   inspect(event) { return lensMemoryArchive.inspect(this,event); }
   rows() {
-    const all = this.source.turns();
-    const through = this.document.through;
+    // When the draft rolls back the last scene, Janitor's queue can still
+    // omit the messages covered by its saved summary. Use the loaded branch.
+    const through=this.document.through;
+    const saved=Math.max(this.replayThrough || 0,Number(this.document.remoteThrough || 0));
+    const all = this.source.turns(Number(through || 0)<saved);
     if (!through) return all;
     const index = all.findIndex(row=>row.id === through);
     if (index >= 0) return all.slice(index+1);
@@ -172,15 +180,27 @@ class LensMemoryJournal {
     this.updateCount();
     this.render();
   }
-  remove(id) {
-    const d = this.document;
-    const index = d.events.findIndex(e=>e.id===id);
-    if (index<0 || this.busy) return;
+  removal(ids) {
+    const {events,baseThrough,through}=this.document;
+    const kept=events.filter(e=>!ids.has(e.id));
+    const rewind=ids.has(events.at(-1)?.id);
+    return {
+      events:kept,
+      through:rewind ? kept.at(-1)?.to ?? baseThrough ?? null : through,
+      summary:this.recap(kept)
+    };
+  }
+  removeMany(ids) {
+    if (!ids.size || this.busy || this.preview || this.stale) return;
+    const {events,through}=this.removal(ids);
+    if (events.length+ids.size!==this.document.events.length) return;
     this.checkpoint();
-    d.events.splice(index,1);
-    if (index === d.events.length) d.through = d.events.at(-1)?.to ?? d.baseThrough;
-    this.newIds.delete(id);
-    this.staged.delete(id);
+    this.document.events=events;
+    this.document.through=through;
+    for (const id of ids) {
+      this.newIds.delete(id);
+      this.staged.delete(id);
+    }
     this.changed();
     this.updateCount();
     this.render();
@@ -247,11 +267,15 @@ class LensMemoryJournal {
     try {
       this.source.check();
       const request = this.source.requester();
+      const profile = this.source.profile?.();
+      const context = profile && typeof lensCapabilities!=='undefined' ?
+        lensCapabilities.context?.(profile.apiUrl,profile.model.trim()) : undefined;
       const turns = scene ? this.source.sceneTurns(scene) : this.rows();
-      const rows = await lensTrackers.memoryRows(turns);
+      const rows = await lensTrackers.memoryRows(turns,()=>this.source.turns(true));
       const {events,through} = await lensMemoryEngine.generate({
-        rows,previous:this.summaryBefore(index),prompt:this.document.prompt,request,signal:controller.signal,
-        rewrite:!!scene,earlier:this.document.events.slice(0,index),aliases:this.document.aliases,
+        rows,previous:this.summaryBefore(index),prompt:this.document.prompt,request,context,signal:controller.signal,
+        rewrite:!!scene,earlier:this.document.events.slice(0,index),aliases:this.document.aliases,corrections:this.document.map?.relations,
+        map:this.document.map,
         progress:(count,total)=>{
           this.progress = journalText('Reading messages · ')+count+' / '+total;
           this.render();
@@ -366,7 +390,10 @@ class LensMemoryJournal {
             if (schedule.some(k=>!normalized[k] || entry[k]!==normalized[k])) throw new Error(journalText('Check the task schedule.'));
           }
           const versioned=entry && Object.hasOwn(entry,'version');
-          if (!entry || Object.keys(entry).length!==10+schedule.length+Number(versioned) || typeof entry.id!=='string' ||
+          const details=entry && ['description','due'].filter(k=>Object.hasOwn(entry,k));
+          if (details?.some(k=>entry.kind!=='task' || !fits(entry[k],k==='due'?128:512)))
+            throw new Error(journalText('Check the entries on the memory map.'));
+          if (!entry || Object.keys(entry).length!==10+schedule.length+Number(versioned)+details.length || typeof entry.id!=='string' ||
               (versioned && (entry.kind!=='task' || typeof entry.version!=='string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(entry.version))) ||
               !/^[a-zA-Z0-9_-]{1,128}$/.test(entry.id) || ids.has(entry.id) ||
               !['memory','task','note'].includes(entry.kind) || typeof entry.done!=='boolean' ||

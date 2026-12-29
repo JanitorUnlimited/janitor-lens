@@ -2,14 +2,16 @@
 
 [Lens for JanitorAI](../../README.md) · [По-русски](README.ru.md) · [User guide](../guide/README.md) · [Privacy and security](../privacy/README.md)
 
-For a first install, open **Assets** in the [latest stable release](https://github.com/JanitorUnlimited/janitor-lens/releases/latest). Choose your platform below. The examples use Lens 0.6.2.
+For a first install, open **Assets** in [Lens 0.6.3 for macOS](https://github.com/JanitorUnlimited/janitor-lens/releases/tag/v0.6.3) or [Lens 0.6.2 for Windows and Linux](https://github.com/JanitorUnlimited/janitor-lens/releases/tag/v0.6.2).
 
-## Update from RC7
+Windows and Linux users may see an update check error while the latest release only includes macOS. You can keep using 0.6.2.
+
+## Update Lens
 
 1. Open **Lens Settings → About Lens → Check for updates in Lens tools**.
 2. Under **Software updates**, click **Check for updates** if the new version is not already listed. You can check manually at any time, even if Lens has already checked today.
 3. Review the release notes and save your drafts and edits. Choose **Update… → Update & restart**. Lens checks the package signature and version before installing.
-4. Reopen **About Lens** after the restart. The version should read `0.6.2` in place of `0.6.2-rc.7`. Your local profile stays in place.
+4. Reopen **About Lens** after the restart. Check that the version matches the release for your platform. Your local profile stays in place.
 
 The public edition checks for stable releases automatically at most once a day. Installation requires confirmation. Lens Dev and RC3 or earlier require manual upgrades.
 
@@ -42,7 +44,7 @@ Both formats use the same [local profile](../privacy/README.md). Quit Lens befor
 
 ## Windows x64
 
-1. On the [Lens releases page](https://github.com/JanitorUnlimited/janitor-lens/releases/latest), open **Assets** and download the file ending in `-Windows-x86_64-setup.exe`. Use the x64 build on an Intel or AMD PC.
+1. On the [Lens 0.6.2 release page](https://github.com/JanitorUnlimited/janitor-lens/releases/tag/v0.6.2), open **Assets** and download the file ending in `-Windows-x86_64-setup.exe`. Use the x64 build on an Intel or AMD PC.
 2. The installer has no Windows publisher certificate. Verify the release source and compare the value from `Get-FileHash .\Lens-…-setup.exe -Algorithm SHA256` in PowerShell with the digest for the exact file. Substitute your downloaded filename. If the digest differs or Windows reports a threat, stop. Leave system protection enabled.
 3. Run the installer for your Windows account. The setup may need internet access to install the [Microsoft Edge WebView2 Runtime](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution). If a managed PC blocks installation, contact its administrator.
 4. Launch **Lens** from Start and sign in to JanitorAI. Open settings with **Ctrl+,** and search a chat with **Ctrl+F**. [Connect a model](../guide/README.md#connect-a-model) to get started.
@@ -55,7 +57,7 @@ Lens uses a local macOS signature. It has no Apple Developer ID signature or App
 
 ### Choose your download
 
-Open ** → About This Mac** and check [which processor you have](https://support.apple.com/en-us/116943). On the [Lens releases page](https://github.com/JanitorUnlimited/janitor-lens/releases/latest), expand **Assets** and select the ZIP for your Mac.
+Open ** → About This Mac** and check [which processor you have](https://support.apple.com/en-us/116943). On the [Lens 0.6.3 release page](https://github.com/JanitorUnlimited/janitor-lens/releases/tag/v0.6.3), expand **Assets** and select the ZIP for your Mac.
 
 | About This Mac | File ending |
 |---|---|

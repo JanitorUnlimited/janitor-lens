@@ -10,6 +10,14 @@ const lensStory = (() => {
   const pair=(r,aliases)=>JSON.stringify([r.from,r.to].map(s=>fold(canonical(s,aliases))));
   const match=(e,aliases)=>JSON.stringify([fold(canonical(e.owner,aliases)),fold(e.text)]);
 
+  // An unlocked edit is a baseline. Only a reply generated after that
+  // particular edit can supersede it. A swipe restores the baseline.
+  // Existing manual links lack an edit ID and retain their original lock.
+  function overrides(map,aliases,relations=[]) {
+    const changed=new Map(relations.filter(r=>r.editId).map(r=>[pair(r,aliases),r.editId]));
+    return map.relations.filter(r=>!r.editId || changed.get(pair(r,aliases))!==r.editId);
+  }
+
   // Older summaries repeat the entire list whenever it changes. Give an
   // unchanged phrase the same local ID across summaries, edits and forks.
   function threadId(text) {
@@ -25,12 +33,18 @@ const lensStory = (() => {
   function project(document,snapshot) {
     const {events=[],map={},aliases}=document || {};
     const state=snapshot || empty(), completed=new Set(state.completed);
+    const updates=new Map((state.updates || []).map(u=>[u.ref,u]));
     const entries=[], origins=new Map(), dismissed=new Set(map.dismissed);
     const recorded=new Set(), phrases=new Set();
     function include(entry,kind,source) {
       if (origins.has(entry.id)) return;
       const task=entry.kind==='task';
       const closed=task && !entry.done && completed.has(identity(entry));
+      const update=task && updates.get(identity(entry));
+      if (update) {
+        const {ref,...fields}=update;
+        entry={...entry,...fields};
+      }
       entries.push(closed ? {...entry,done:true} : entry);
       origins.set(entry.id,{kind,source,completedByModel:closed});
       if (task) {
@@ -71,8 +85,17 @@ const lensStory = (() => {
   function view(doc,state) {
     const {entries,relations}=project(doc,state);
     const map=doc.map || {people:[],relations:[]};
-    return {...doc,events:doc.events.map(e=>e.pending ? {...e,pending:undefined} : e),
-      map:{...map,entries,relations:[...relations,...map.relations]}};
+    let previous=new Set();
+    const events=doc.events.map(e=>{
+      if (!e.pending) return e;
+      const ids=e.pending.map(threadId);
+      const additions=ids.filter(id=>!previous.has(id));
+      previous=new Set(ids);
+      const taskRefs=[...new Set([...(e.taskRefs || []),...additions])];
+      return {...e,pending:undefined,...(taskRefs.length && {taskRefs})};
+    });
+    return {...doc,events,
+      map:{...map,entries,relations:[...relations,...overrides(map,doc.aliases,relations)]}};
   }
 
   const check=ok=>{ if (!ok) throw new Error(tr('Invalid story update.')); };
@@ -88,7 +111,7 @@ const lensStory = (() => {
 
   function apply(command,prior,doc,refs) {
     if (command==null) return;
-    const kinds=['add','complete','relations'];
+    const kinds=['add','update','complete','relations','aliases'];
     record(command,kinds);
     for (const key of kinds) if (Object.hasOwn(command,key)) {
       check(Array.isArray(command[key]) && command[key].length<=12);
@@ -100,9 +123,10 @@ const lensStory = (() => {
       return field(canonical(s,aliases),128);
     };
     const state=prior || empty();
+    const updates=new Map((state.updates || []).map(u=>[u.ref,u]));
     const tasks=[...state.tasks], completed=new Set(state.completed);
     const relations=new Map(state.relations.map(r=>[pair(r,aliases),r]));
-    const pinned=new Set((map.relations || []).map(r=>pair(r,aliases)));
+    const corrections=new Map((map.relations || []).map(r=>[pair(r,aliases),r]));
     // Keep an edited or dismissed task from coming back under a fresh ID.
     // Legacy tasks may have no owner. An exact phrase is their only key.
     const saved=project(doc,state).entries.filter(e=>e.kind==='task');
@@ -112,12 +136,29 @@ const lensStory = (() => {
     const changed=new Set();
     let dirty=false;
     for (const e of command.add || []) {
-      record(e,['owner','text']);
+      record(e,['owner','text','description','due']);
       const item={owner:name(e.owner),text:field(e.text,256)};
       const key=match(item,aliases);
       if (existing.has(key) || unassigned.has(fold(item.text)) || dismissed.has(threadId(item.text))) continue;
       existing.add(key);
-      tasks.push({id:'auto-'+crypto.randomUUID(),...item});
+      const id='auto-'+crypto.randomUUID();
+      tasks.push({id,...item});
+      if (e.description || e.due) updates.set(id,{ref:id,
+        ...(e.description && {description:field(e.description,512)}),
+        ...(e.due && {due:field(e.due,128)})});
+      dirty=true;
+    }
+    const amended=new Set();
+    for (const patch of command.update || []) {
+      record(patch,['ref','description','due']);
+      const ref=refs.get(patch.ref);
+      check(ref && !amended.has(ref) && (patch.description!==undefined || patch.due!==undefined));
+      amended.add(ref);
+      const next={ref,...updates.get(ref)};
+      if (patch.description!==undefined) next.description=field(patch.description,512,true);
+      if (patch.due!==undefined) next.due=field(patch.due,128,true);
+      if (JSON.stringify(next)===JSON.stringify(updates.get(ref))) continue;
+      updates.set(ref,next);
       dirty=true;
     }
     for (const ref of command.complete || []) {
@@ -131,13 +172,33 @@ const lensStory = (() => {
       const key=pair(link,aliases);
       check(fold(link.from)!==fold(link.to) && !changed.has(key));
       changed.add(key);
-      if (pinned.has(key) || relations.get(key)?.relation===link.relation) continue;
+      const correction=corrections.get(key);
+      if (correction && !correction.editId) continue;
+      const old=relations.get(key);
+      const baseline=correction && old?.editId!==correction.editId ? correction : old;
+      if (baseline?.relation===link.relation) continue;
+      if (correction) link.editId=correction.editId;
       relations.set(key,link);
       dirty=true;
     }
-    check(tasks.length<=256 && completed.size<=1024 && relations.size<=256);
+    // Unconfirmed identities travel only with the selected reply. They
+    // cannot grant access to restricted memories or change manual aliases.
+    const suggestions=[...(state.aliases || [])];
+    for (const a of command.aliases || []) {
+      record(a,['name','alias']);
+      const owner=name(a.name), alias=field(a.alias,128);
+      if (alias.includes(',') || fold(owner)===fold(name(alias)) ||
+          suggestions.some(s=>fold(s.name)===fold(owner) && fold(s.alias)===fold(alias))) continue;
+      if (suggestions.length<64) {
+        suggestions.push({name:owner,alias});
+        dirty=true;
+      }
+    }
+    check(tasks.length<=256 && completed.size<=1024 && relations.size<=256 && updates.size<=1024);
     if (dirty) {
       const next={tasks,completed:[...completed],relations:[...relations.values()]};
+      if (suggestions.length) next.aliases=suggestions;
+      if (updates.size) next.updates=[...updates.values()];
       check(new TextEncoder().encode(JSON.stringify(next)).length<=1024*1024);
       return next;
     }
@@ -160,6 +221,8 @@ const lensStory = (() => {
       if (tasks.length>=24) break;
       const ref='T'+(tasks.length+1);
       const item={ref,owner:canonical(e.owner,doc.aliases) || undefined,text:e.text.length>320?e.text.slice(0,320)+'…':e.text};
+      if (e.description) item.description=e.description;
+      if (e.due) item.due=e.due;
       if (e.completeAt) item.completeAt=e.completeAt;
       if (e.visibility==='selected') item.restricted=true;
       const cost=JSON.stringify(item).length;
@@ -169,7 +232,7 @@ const lensStory = (() => {
       refs.set(ref,identity(e));
     }
     const weight=e=>focus(e.from)+focus(e.to);
-    const fixed=new Set((doc.map?.relations || []).map(r=>pair(r,doc.aliases)));
+    const fixed=new Set((doc.map?.relations || []).filter(r=>!r.editId).map(r=>pair(r,doc.aliases)));
     remaining=1500;
     for (const r of graph.relations.reverse().sort((a,b)=>weight(b)-weight(a))) {
       if (links.length>=12) break;
@@ -182,6 +245,15 @@ const lensStory = (() => {
       links.push(link);
     }
     const data={tasks,relations:links};
+    // Send only aliases relevant to this turn, never the full directory.
+    const cast=[];
+    for (const {name,aliases} of doc.aliases || []) {
+      if (!focus(name) && !aliases.some(focus)) continue;
+      const item={name,aliases:aliases.slice(0,6)};
+      const cost=JSON.stringify(item).length;
+      if (cost<=remaining) { cast.push(item); remaining-=cost; }
+    }
+    if (cast.length) data.characters=cast;
     return {data,resolve:command=>apply(command,snapshot,doc,refs)};
   }
 
@@ -190,6 +262,11 @@ const lensStory = (() => {
     const old=before || empty(), rows=[];
     for (const e of after.tasks) {
       if (!old.tasks.some(t=>t.id===e.id)) rows.push(tr('New task · ')+e.owner+' · '+e.text);
+    }
+    const earlier=new Map((old.updates || []).map(u=>[u.ref,u]));
+    for (const u of after.updates || []) {
+      if (JSON.stringify(earlier.get(u.ref))!==JSON.stringify(u))
+        rows.push(tr('Task updated · ')+[u.description,u.due].filter(Boolean).join(' · '));
     }
     for (const id of after.completed) {
       if (old.completed.includes(id)) continue;
@@ -203,5 +280,5 @@ const lensStory = (() => {
     return rows;
   }
 
-  return {project,view,turn,changes};
+  return {project,view,turn,changes,overrides,threadId};
 })();

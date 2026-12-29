@@ -44,6 +44,33 @@ test('inventory_search scopes results to owner and filters without modifying sto
   }
 });
 
+test('exact tag aliases find balances and returned IDs credit without renaming or creating duplicates',()=>{
+  const usd={...coin,name:'US Dollars',tags:['$', 'usd', 'bucks', 'cash']};
+  const cash={items:inventory.items([usd,{...coin,id:'cad',name:'Canadian Dollars',tags:['$', 'cad', 'cash']},
+    {...usd,id:'alice',owner:'Alice'}])};
+  const ids=args=>inventory.search(cash,args).result.items.map(i=>i.id);
+  assert.deepEqual(ids({name:'BuCKs'}),['coin']);
+  assert.deepEqual(ids({name:'buck'}),[]);
+  assert.deepEqual(ids({name:'$'}),['coin','cad']);
+  assert.deepEqual(ids({name:'$',tag:'USD'}),['coin']);
+  assert.deepEqual(ids({name:'bucks',category:'food'}),[]);
+  const credit={add:[{id:'coin',quantity:7}]};
+  const result=inventory.resolve(cash,credit,[],new Set(['coin']));
+  assert.equal(result.error,'');
+  assert.deepEqual(result.items,[{...cash.items[0],quantity:12},...cash.items.slice(1)]);
+  assert.equal(cash.items[0].quantity,5);
+  assert.match(inventory.resolve(cash,credit,[],new Set(['alice'])).error,/Look up/);
+  for (const add of [{name:'$',category:'currency'},{name:'Bucks',category:'currency'},
+    {name:'US DOLLARS',category:'currency',tags:['money']},{id:'missing'},{id:'coin',owner:'Alice'},
+    {id:'coin',tags:[]},{id:'coin',quantity:2147483647}]) {
+    const invalid=inventory.resolve(cash,{remove:[{id:'coin'}],add:[add]});
+    assert.ok(invalid.error);
+    assert.deepEqual(invalid.items,cash.items);
+  }
+  const added=inventory.resolve(cash,{add:[{category:'currency',name:'Australian Dollars',tags:['$','cash']}]});
+  assert.equal(added.items.length,4);
+});
+
 test('failed payments and malformed late changes roll back the entire batch',()=>{
   for (const command of [purchase(10),{changes:[{action:'add',...bread},{action:'remove',id:'coin',quantity:10}]},
     {transaction:{remove:[],add:[bread]}},{transaction:{remove:[{id:'coin',quantity:1}]}},
