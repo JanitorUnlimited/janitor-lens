@@ -209,6 +209,8 @@ const lensAdvanced = (() => {
         <small id="lensVersion"></small>
         <button class="row route" id="lensUpdates" hidden><span>Check for updates in Lens tools</span>${icon('right')}</button>
         <p>Lens is an independent app for JanitorAI.</p>
+        <p class="hint">© 2026 Lens contributors · GPL-3.0-only</p>
+        <p class="hint">You may modify and redistribute Lens under the GNU GPL version 3. Lens comes without warranty. The app includes LICENSE.txt and THIRD_PARTY_NOTICES.txt in Contents/Resources.</p>
         <h3>Where your data goes</h3>
         <p>JanitorAI stores your messages and any summary you save there. Lens keeps files, trackers and the memory map on this device.</p>
         <p>Your selected providers receive the prompts, context and attachments used for each request. Web tools send search queries or links to the selected search service.</p>

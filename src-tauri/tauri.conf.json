@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Lens Dev",
-  "version": "0.6.2-rc.4",
+  "version": "0.6.2-rc.5",
   "identifier": "app.janitorlens.desktop",
   "build": { "frontendDist": "../ui" },
   "app": {
@@ -14,6 +14,12 @@
   "bundle": {
     "active": true,
     "targets": ["app"],
+    "license": "GPL-3.0-only",
+    "resources": {
+      "../LICENSE": "LICENSE.txt",
+      "../THIRD_PARTY_NOTICES.txt": "THIRD_PARTY_NOTICES.txt"
+    },
+    "copyright": "Copyright © 2026 Lens contributors",
     "icon": ["icons/dev/icon.icns", "icons/dev/icon.ico", "icons/dev/icon.png"],
     "macOS": { "minimumSystemVersion": "12.0" }
   }

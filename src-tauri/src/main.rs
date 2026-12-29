@@ -10,7 +10,6 @@ mod cache;
 mod compatible;
 mod config;
 mod edition;
-mod history;
 mod illustration_api;
 mod illustration_library;
 mod illustration_presets;
@@ -19,6 +18,7 @@ mod illustrations;
 mod images;
 mod locale;
 mod media;
+mod platform;
 mod providers;
 mod proxy;
 mod sidebar;
@@ -307,25 +307,13 @@ fn show_window(app: &AppHandle, label: &str) -> tauri::Result<()> {
             .title(locale::title(label))
             .inner_size(520., 540.)
             .min_inner_size(390., 390.)
-            .on_navigation(|url| {
-                url.path() == "/cache.html"
-                    && matches!(
-                        (url.scheme(), url.host_str()),
-                        ("tauri", Some("localhost")) | ("http" | "https", Some("tauri.localhost"))
-                    )
-            }),
+            .on_navigation(|url| platform::local_page(url, "/cache.html")),
         #[cfg(not(feature = "public-build"))]
         "demo" => WebviewWindowBuilder::new(app, label, WebviewUrl::App("demo.html".into()))
             .title(locale::title(label))
             .inner_size(610.0, 620.0)
             .min_inner_size(460.0, 470.0)
-            .on_navigation(|url| {
-                url.path() == "/demo.html"
-                    && matches!(
-                        (url.scheme(), url.host_str()),
-                        ("tauri", Some("localhost")) | ("http" | "https", Some("tauri.localhost"))
-                    )
-            })
+            .on_navigation(|url| platform::local_page(url, "/demo.html"))
             .initialization_script(COMPOSER),
         "settings" => WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html".into()))
             .title(locale::title(label))
@@ -338,13 +326,7 @@ fn show_window(app: &AppHandle, label: &str) -> tauri::Result<()> {
                 },
             )
             .min_inner_size(490.0, 520.0)
-            .on_navigation(|url| {
-                url.path() == "/index.html"
-                    && matches!(
-                        (url.scheme(), url.host_str()),
-                        ("tauri", Some("localhost")) | ("http" | "https", Some("tauri.localhost"))
-                    )
-            }),
+            .on_navigation(|url| platform::local_page(url, "/index.html")),
         _ => return Ok(()),
     };
     #[cfg(not(feature = "public-build"))]
@@ -353,7 +335,7 @@ fn show_window(app: &AppHandle, label: &str) -> tauri::Result<()> {
     } else {
         builder
     };
-    CURRENT
+    app.state::<edition::WebProfile>()
         .window(builder)
         .initialization_script(locale::bundled())
         .center()
@@ -502,6 +484,7 @@ fn main() {
             }
         })
         .setup(|app| {
+            app.manage(edition::WebProfile::resolve(app.handle())?);
             let lens = Lens::start(app.path().app_data_dir()?, app.path().app_cache_dir()?)?;
             app.manage(window_size::Workspace::load(
                 lens.path.with_file_name("window.json"),

@@ -2,7 +2,13 @@
 
 Lens is an unofficial Tauri 2 desktop app that adds tabs, attachments, illustration tools, scene tracking, Dynamic Memory, per-chat context controls and an OpenAI-compatible model picker to the JanitorAI website.
 
-Only macOS has been tested so far. Support for other desktop platforms is planned.
+[Install on Mac](docs/install/README.md) · [Установка на Mac](docs/install/README.ru.md) · [Privacy and security](docs/privacy/README.md) · [Данные и приватность](docs/privacy/README.ru.md)
+
+RC5 includes separate macOS packages for Apple silicon and Intel. The Intel build has been tested under Rosetta on Apple silicon. Testing on a physical Intel Mac is still pending. Other desktop platforms are planned.
+
+## Privacy and security
+
+Lens keeps its own chat files and story database locally. JanitorAI hosts the conversation and the synced recap. Your selected providers receive the data needed for each request. Web tools can send queries or links to a search provider. The public app checks GitHub for updates by default. The [data guide](docs/privacy/README.md) explains these connections, local storage and how to clear a chat. Omit API keys, private chats and local proxy URLs from bug reports.
 
 ## Choose your edition
 
@@ -19,7 +25,7 @@ Use separate JanitorAI accounts for personal and test chats. Signing into the sa
 
 ## Build from source on macOS
 
-Install Node.js 20 or newer with npm, current stable Rust with Cargo and the Xcode Command Line Tools. RC4 was built with Rust 1.101.0. To create the public app, run these commands from the project root.
+Install Node.js 20 or newer with npm, current stable Rust with Cargo and the Xcode Command Line Tools. RC5 was built with Rust 1.101.0. To create the public app for your Mac, run these commands from the project root.
 
 ```sh
 npm ci
@@ -30,6 +36,7 @@ Unzip the **Lens** archive in `dist/` and move **Lens.app** to Applications. The
 
 - `npm run build` and `npm run build:dev` build Lens Dev.
 - `npm run build:both` builds both archives in sequence.
+- `npm run build:mac` builds the public edition for both Mac architectures with both Rust targets installed.
 - `npm run dev` opens the development edition. Test changes with a dedicated JanitorAI account.
 
 Sign in to JanitorAI. If you already have a **Proxy** profile, select it in a chat. Otherwise, [connect a model](#connect-a-model). No separate Lens server is required.
@@ -40,7 +47,7 @@ Open **Lens Settings → About Lens → Check for updates in Lens tools**. The p
 
 When a release is available, the sidebar shows a shortcut to the version and release notes. Save drafts and edits, then choose **Update… → Update & restart**. Lens checks the signature and signed version before replacing its macOS bundle. The operation leaves your local profile in place.
 
-RC3 and older versions require a manual upgrade to RC4 or later. **Lens Dev** always updates manually. The stable channel requires an anonymously accessible latest release with a signed package for the current architecture. A private repository, a draft or a prerelease alone cannot deliver public updates. See the [release guide](docs/rc-0.6-rc4/README.md) for local signing and verification.
+RC3 and older versions require a manual upgrade to RC4 or later. **Lens Dev** always updates manually. The stable channel requires an anonymously accessible latest release with a signed package for the current architecture. A private repository, a draft or a prerelease alone cannot deliver public updates. See the [release guide](docs/releasing/README.md) for local signing and verification.
 
 ## Upgrading from Janitor Lens
 
@@ -112,7 +119,7 @@ Lens restores up to 16 tabs and the selected tab after identifying the current a
 | rout.my | `https://api.rout.my/v1` |
 | DeepSeek | `https://api.deepseek.com` or `https://api.deepseek.com/v1` |
 
-Custom HTTPS base paths work with the picker. For manual model IDs, use a `/v1` base or the full `/chat/completions` URL. Local servers require `localhost` or `127.0.0.1` with a port, such as `http://localhost:1234/v1`. Lens reserves port `8765`.
+Custom HTTPS base paths work with the picker. For manual model IDs, use a `/v1` base or the full `/chat/completions` URL. Local servers require `localhost` or `127.0.0.1` with a port, such as `http://localhost:1234/v1`. Ports `8765` and `8766` are reserved for the two Lens editions.
 
 For any base URL outside the table, including local servers, verify the address in the native confirmation dialog. Approval lasts until you quit the app.
 
@@ -416,3 +423,9 @@ Use the URL copied from the intended edition. The public app listens on `127.0.0
 - Quit Lens Dev to free port 8765, then run `npm run dev`. Lens can stay open. Use WebKit’s **Inspect Element** in debug builds to examine page integration.
 - Install WebKit once with `npx playwright install webkit`. Run `npm test` for Rust and offline WebKit tests, or `npm run test:ui` for WebKit only. To test the native public build in temporary directories, run `node scripts/run.cjs cargo test --manifest-path src-tauri/Cargo.toml --features public-build --locked`.
 - Native code lives in `src-tauri/src/`, page scripts in `src-tauri/scripts/`, and local tool pages in `ui/`. Changes to JanitorAI’s page structure, `fetch` calls or message editor may require updates.
+
+## License
+
+Copyright © 2026 Lens contributors. Lens is free software under the [GNU General Public License version 3 only](LICENSE) (`GPL-3.0-only`), distributed without warranty. The license covers the application. Users retain their rights in their own content. JanitorAI and third-party services have their own terms.
+
+Each release includes the corresponding source and build scripts. See [third-party notices](THIRD_PARTY_NOTICES.txt) for component licenses and links to the exact dependency sources. The application bundle includes both documents under `Contents/Resources/`.

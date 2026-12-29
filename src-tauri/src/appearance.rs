@@ -1,5 +1,11 @@
 use crate::config::{Feature, Features, Theme};
-use crate::{browser, history, sidebar, tabs::Session, Lens};
+use crate::{
+    browser,
+    platform::{self, history},
+    sidebar,
+    tabs::Session,
+    Lens,
+};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State, Webview};
 
@@ -10,10 +16,6 @@ pub struct Interface {
     back: bool,
     forward: bool,
     inset: bool,
-}
-
-pub fn inset(view: &Webview) -> bool {
-    cfg!(target_os = "macos") && !view.window().is_fullscreen().unwrap_or(false)
 }
 
 #[tauri::command]
@@ -48,7 +50,7 @@ pub async fn lens_interface(
         sidebar,
         back: back || chat_back,
         forward,
-        inset: !sidebar && inset(&webview),
+        inset: !sidebar && platform::inset(&webview),
     })
 }
 

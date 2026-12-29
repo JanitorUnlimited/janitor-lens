@@ -3,6 +3,8 @@
   "Loading chats…": "Загрузка чатов…",
   "Refresh": "Обновить",
   "Refresh cache": "Обновить данные",
+  "You may modify and redistribute Lens under the GNU GPL version 3. Lens comes without warranty. The app includes LICENSE.txt and THIRD_PARTY_NOTICES.txt in Contents/Resources.": "Вы можете изменять и распространять Lens на условиях GNU GPL версии 3. Программа предоставляется без гарантий. Текст лицензии и сведения о компонентах находятся в файлах LICENSE.txt и THIRD_PARTY_NOTICES.txt в папке Contents/Resources приложения.",
+  "© 2026 Lens contributors · GPL-3.0-only": "© 2026 Участники проекта Lens · GPL-3.0-only",
   "Software updates": "Обновления Lens",
   "Check GitHub automatically": "Автопроверка на GitHub",
   "Lens checks for updates on launch, at most once a day.": "Lens проверяет обновления при запуске, максимум раз в сутки.",

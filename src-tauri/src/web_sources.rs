@@ -61,20 +61,5 @@ pub(crate) async fn lens_open_source(
     {
         return Err("Open this source from its chat.".into());
     }
-    let url = public_url(&url).ok_or("Only public HTTPS sources can be opened.")?;
-    #[cfg(target_os = "macos")]
-    let browser = "/usr/bin/open";
-    #[cfg(target_os = "windows")]
-    let browser = "explorer.exe";
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    let browser = "xdg-open";
-    let status = tauri::async_runtime::spawn_blocking(move || {
-        std::process::Command::new(browser).arg(url).status()
-    })
-    .await;
-    if matches!(status, Ok(Ok(s)) if s.success()) {
-        Ok(())
-    } else {
-        Err("Could not open the source.".into())
-    }
+    crate::platform::open_article(&url).await
 }

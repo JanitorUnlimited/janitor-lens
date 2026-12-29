@@ -1,0 +1,133 @@
+// Audit the two published macOS targets with Cargo's feature resolver.
+// Use cargo tree for runtime edges; cargo metadata also lists build and test crates.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {execFileSync} = require('node:child_process');
+
+const root = path.resolve(__dirname, '..');
+const read = file => fs.readFileSync(file, 'utf8').replaceAll('\r\n','\n');
+const clean = text => text.replace(/[ \t]+$/gm,'').trim();
+const manifest = 'src-tauri/Cargo.toml';
+const targets = ['aarch64-apple-darwin','x86_64-apple-darwin'];
+
+function cargo(operation, ...args) {
+  return execFileSync(process.execPath, [
+    'scripts/run.cjs','cargo',operation,'--manifest-path',manifest,'--locked','--offline',...args,
+  ], {cwd:root, encoding:'utf8',maxBuffer:32*1024*1024,stdio:['ignore','pipe','inherit']});
+}
+
+function runtime() {
+  const crates = new Map();
+  for (const target of targets) {
+    for (const edition of ['Lens','Lens Dev']) {
+      const features = ['--features',edition === 'Lens' ? 'public-build,tauri/custom-protocol' : 'tauri/custom-protocol'];
+      const tree = cargo('tree','--target',target,...features,'--edges','normal,no-proc-macro','--prefix','none');
+      const data = JSON.parse(cargo('metadata','--format-version','1','--filter-platform',target,...features));
+      const packages = new Map(data.packages.map(pkg => [pkg.name+' v'+pkg.version,pkg]));
+      const [app,...rows] = tree.trim().split('\n');
+      assert.match(app,/^janitor-lens v/);
+      for (const row of new Set(rows)) {
+        const id = row.replace(/ \(\*\)$/,'');
+        const pkg = packages.get(id);
+        assert.ok(pkg && pkg.license && pkg.source==='registry+https://github.com/rust-lang/crates.io-index',
+          'Review the license and source of '+id);
+        if (!crates.has(id)) crates.set(id,{...pkg,dir:path.dirname(pkg.manifest_path),editions:new Set()});
+        crates.get(id).editions.add(edition);
+      }
+    }
+  }
+  return new Map([...crates.keys()].sort().map(id=>[id,crates.get(id)]));
+}
+
+// Some archives omit their workspace license. These exact revisions were reviewed
+// against https://github.com/madsmtm/objc2/blob/<revision>/LICENSE.md.
+const objcRevisions = new Set([
+  'd7d2fa23ceaa5e6096c923b081040e5d81b3b9df','7b1abfd750a2cacaea71d6a56ecfb83cb7de560b',
+  '8d214f5477365ffcbcbb7de058c86ed9a518efb7','b4167b582b2f75f9a1be75495c41b765344fd03c',
+  '8852b424193ca41602281b3d7540d7c8ed51e49a',
+]);
+const mit = clean(read(path.join(root,'docs/third-party/MIT.txt')));
+const additional = {
+  'regex-syntax':['src/unicode_tables/LICENSE-UNICODE'],
+  ring:['src/polyfill/once_cell/LICENSE-APACHE','src/polyfill/once_cell/LICENSE-MIT','third_party/fiat/LICENSE'],
+  'tracing-core':['src/spin/LICENSE'],
+};
+
+function licenseTexts(pkg,crates) {
+  const files = fs.readdirSync(pkg.dir,{withFileTypes:true}).filter(file =>
+    file.isFile() && /^(?:licen[cs]e|copying|notice|copyright|unlicen[cs]e)(?:[-_.]|$)/i.test(file.name)
+  ).map(file=>file.name).concat(additional[pkg.name] || []).sort();
+  if (files.length) return files.map(name => [name,clean(read(path.join(pkg.dir,name)))]);
+  const revision = JSON.parse(read(path.join(pkg.dir,'.cargo_vcs_info.json'))).git.sha1;
+  if (pkg.repository==='https://github.com/madsmtm/objc2' && objcRevisions.has(revision) && pkg.license.includes('MIT')) {
+    return [[pkg.repository+'/blob/'+revision+'/LICENSE.md (MIT)',mit]];
+  }
+  if (pkg.name==='alloc-stdlib' && revision==='0a81fd6928ea3b33c8cd484aa4575d50ffb98012') {
+    // The published sibling package contains the same Dropbox BSD-3-Clause text.
+    const source = path.join(crates.get('alloc-no-stdlib v3.0.0').dir,'LICENSE');
+    return [[pkg.repository+'/blob/'+revision+'/LICENSE',clean(read(source))]];
+  }
+  throw Error('No license file found. Review '+pkg.name+' '+pkg.version);
+}
+
+function checkNpm(lock) {
+  const packages = Object.entries(lock.packages).filter(([name,pkg])=>name && !pkg.dev);
+  assert.deepEqual(packages.map(([name])=>name),[], 'Audit new runtime npm dependencies before release');
+}
+
+function render(crates) {
+  const texts = new Map();
+  const index = [];
+  function register(source,text) {
+    assert.ok(text.length>0,'Empty notice for '+source);
+    if (!texts.has(text)) texts.set(text,{number:texts.size+1,files:[]});
+    const record = texts.get(text);
+    record.files.push(source);
+    return record.number;
+  }
+
+  register('Rust standard library — https://github.com/rust-lang/rust/tree/stable/library',mit);
+  for (const [id,pkg] of crates) {
+    const refs = new Set(licenseTexts(pkg,crates).map(([file,text])=>register(id+' · '+file,text)));
+    const source = 'https://crates.io/api/v1/crates/'+pkg.name+'/'+pkg.version+'/download';
+    const editions = pkg.editions.size===2 ? 'both' : [...pkg.editions].join(', ');
+    const item = [id+' ('+editions+') · '+pkg.license+' · ['+[...refs].join(', ')+']','  '+source];
+    if (pkg.license.includes('MPL-2.0')) item.push('  MPL-2.0 source code is available unmodified at the download URL above.');
+    if (pkg.name==='libsqlite3-sys') {
+      const header = read(path.join(pkg.dir,'sqlite3/sqlite3.c')).slice(0,8192);
+      const version = header.match(/#define SQLITE_VERSION\s+"([^"]+)"/)?.[1] || header.match(/\*\* version ([\d.]+)\./)?.[1];
+      assert.ok(version && header.includes('author disclaims copyright'), 'Review bundled SQLite source');
+      item.push('  Includes SQLite '+version+' (public domain) — https://sqlite.org/copyright.html');
+    }
+    index.push(item.join('\n'));
+  }
+
+  const sections = [...texts].map(([text,entry])=>
+    '--- ['+entry.number+'] ---\n'+entry.files.join('\n')+'\n\n'+text);
+  return [
+    'Lens and Lens Dev · Third-party notices for macOS (Apple Silicon and Intel)',
+    'Generated by scripts/notices.cjs from Cargo.lock and the corresponding crate archives.',
+    'The components below retain their respective license terms. The index lists runtime\n'+
+    'dependencies, source archives and references to the license texts below. Identical\n'+
+    'texts appear once. Build tools, test-only packages and system libraries are excluded.\n'+
+    'The npm dependencies are development tools. Rust standard library MIT terms appear in [1].',
+    'RUNTIME COMPONENTS ('+crates.size+')', ...index, 'LICENSES AND NOTICES', ...sections,
+  ].join('\n\n')+'\n';
+}
+
+if (require.main===module) {
+  const args = process.argv.slice(2);
+  if (args.length && (args.length!==1 || args[0]!=='--check')) throw Error('Usage: node scripts/notices.cjs [--check]');
+  checkNpm(JSON.parse(read(path.join(root,'package-lock.json'))));
+  const output = path.join(root,'THIRD_PARTY_NOTICES.txt');
+  const notices = render(runtime());
+  if (args.length) {
+    if (read(output)!==notices) throw Error('Third-party notices changed. Run node scripts/notices.cjs and review the diff.');
+  } else {
+    fs.writeFileSync(output,notices);
+  }
+  console.log('Third-party notices '+(args.length?'verified':'generated')+' for Lens and Lens Dev on macOS.');
+}
+
+module.exports = {checkNpm,licenseTexts,render};

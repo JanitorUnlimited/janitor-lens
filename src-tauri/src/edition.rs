@@ -1,7 +1,8 @@
 //! Development owns the RC2 identity. The public build never imports its
 //! application directory or the default WebKit profile used by RC2.
+use std::path::PathBuf;
 use tauri::webview::WebviewBuilder;
-use tauri::{WebviewWindowBuilder, Wry};
+use tauri::{AppHandle, Manager, WebviewWindowBuilder, Wry};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Edition {
@@ -45,23 +46,6 @@ impl Edition {
         );
     }
 
-    pub fn page(self, builder: WebviewBuilder<Wry>) -> WebviewBuilder<Wry> {
-        match self.profile {
-            Some(id) => builder.profile_identifier(id),
-            None => builder,
-        }
-    }
-
-    pub fn window<'a>(
-        self,
-        builder: WebviewWindowBuilder<'a, Wry, tauri::AppHandle>,
-    ) -> WebviewWindowBuilder<'a, Wry, tauri::AppHandle> {
-        match self.profile {
-            Some(id) => builder.profile_identifier(id),
-            None => builder,
-        }
-    }
-
     pub fn javascript(self) -> String {
         let config = serde_json::json!({
             "name": self.name,
@@ -73,11 +57,93 @@ impl Edition {
     }
 }
 
+// All tabs, the sidebar and auxiliary windows use this same immutable profile.
+// Linux does not support profile_identifier. On Windows, earlier WebView2
+// runtimes also rely on the directory alone.
+pub struct WebProfile {
+    directory: Option<PathBuf>,
+    identifier: Option<[u8; 16]>,
+}
+
+impl WebProfile {
+    pub fn resolve(app: &AppHandle) -> tauri::Result<Self> {
+        if cfg!(any(target_os = "linux", target_os = "windows")) {
+            // Use Tauri's usual location, but fail closed instead of falling back
+            // to a shared browser directory if path resolution fails.
+            let dir = app.path().app_local_data_dir()?;
+            Ok(Self::in_directory(
+                CURRENT,
+                dir,
+                cfg!(target_os = "windows"),
+            )?)
+        } else {
+            Ok(Self {
+                directory: None,
+                identifier: CURRENT.profile,
+            })
+        }
+    }
+
+    fn in_directory(edition: Edition, directory: PathBuf, named: bool) -> std::io::Result<Self> {
+        if !directory.is_absolute() || !directory.ends_with(edition.identifier) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "Invalid browser data directory for this Lens edition",
+            ));
+        }
+        Ok(Self {
+            directory: Some(directory),
+            identifier: if named { edition.profile } else { None },
+        })
+    }
+
+    pub fn page(&self, mut builder: WebviewBuilder<Wry>) -> WebviewBuilder<Wry> {
+        if let Some(dir) = &self.directory {
+            builder = builder.data_directory(dir.clone());
+        }
+        if let Some(id) = self.identifier {
+            builder = builder.profile_identifier(id);
+        }
+        builder
+    }
+
+    pub fn window<'a>(
+        &self,
+        mut builder: WebviewWindowBuilder<'a, Wry, AppHandle>,
+    ) -> WebviewWindowBuilder<'a, Wry, AppHandle> {
+        if let Some(dir) = &self.directory {
+            builder = builder.data_directory(dir.clone());
+        }
+        if let Some(id) = self.identifier {
+            builder = builder.profile_identifier(id);
+        }
+        builder
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::config::Config;
     use std::fs;
+
+    #[test]
+    fn browser_storage_checks_the_edition_even_without_named_profiles() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dev = tmp.path().join(DEV.identifier);
+        let public = tmp.path().join(PUBLIC.identifier);
+        for named in [false, true] {
+            let first = WebProfile::in_directory(DEV, dev.clone(), named).unwrap();
+            let second = WebProfile::in_directory(PUBLIC, public.clone(), named).unwrap();
+            assert_ne!(first.directory, second.directory);
+            assert!(first.identifier.is_none());
+            assert_eq!(second.identifier.is_some(), named);
+            assert!(WebProfile::in_directory(DEV, public.clone(), named).is_err());
+            assert!(WebProfile::in_directory(PUBLIC, dev.clone(), named).is_err());
+        }
+        assert!(WebProfile::in_directory(PUBLIC, PUBLIC.identifier.into(), true).is_err());
+    }
+
     #[test]
     fn public_and_dev_have_distinct_identities_and_proxy_tokens() {
         let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());

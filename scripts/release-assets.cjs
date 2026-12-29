@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const root = fs.realpathSync(path.resolve(__dirname, '..'));
-const architectures = new Map([['arm64', 'darwin-aarch64'], ['x86_64', 'darwin-x86_64']]);
+const {targets} = require('./macos-targets.cjs');
 const versions = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 
 function releaseTarget(config, version) {
@@ -44,51 +44,57 @@ function checkSignature(signature, publicKey, version) {
   assert.ok(comment?.split('\t').includes('version:' + version), 'Missing signed app version');
 }
 
-function prepareUpdates(args, edition, config, version, env = process.env) {
+function takeSigningCredentials(env) {
   // Do not pass any updater signing credentials to cargo, build scripts or codesign.
   const keyPath = env.TAURI_SIGNING_PRIVATE_KEY_PATH;
   const password = env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '';
   delete env.TAURI_SIGNING_PRIVATE_KEY;
   delete env.TAURI_SIGNING_PRIVATE_KEY_PATH;
   delete env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD;
-  if (!args.length) return null;
-  assert.deepEqual(args, ['--updates'], 'Only --updates is supported');
-  assert.equal(edition, 'public', 'Only public Lens can create update packages');
+  return {keyPath,password};
+}
+
+// Sign a complete set in one run. Never mix stale Intel and ARM records
+// from a previous manifest or replace latest.json after a partial failure.
+function prepareUpdates(config, version, env = process.env) {
+  const {keyPath,password} = takeSigningCredentials(env);
   const baseUrl = releaseTarget(config, version);
   const publicKey = config.plugins.updater.pubkey;
   checkKey(keyPath, publicKey);
   const notes = env.LENS_RELEASE_NOTES?.trim() || 'Lens ' + version;
   assert.ok(notes.length <= 4000, 'Release notes must fit in 4000 characters');
 
-  return function packageUpdate({bundle, arch, dist}) {
-    const target = architectures.get(arch);
-    assert.ok(target, 'Build one supported architecture at a time');
-    assert.equal(path.basename(bundle), 'Lens.app');
-    const name = 'Lens-' + version + '-macOS-' + arch + '.app.tar.gz';
+  return function packageUpdates(bundles,dist) {
+    assert.equal(bundles.length,targets.length,'Expected both Mac architectures');
     const staging = fs.mkdtempSync(path.join(dist, '.update-'));
-    const archive = path.join(staging, name);
     try {
-      execFileSync('/usr/bin/tar', ['--no-xattrs', '--no-mac-metadata', '--no-acls', '--no-fflags',
-        '-czf', archive, '-C', path.dirname(bundle), 'Lens.app'], {env:{...env, COPYFILE_DISABLE:'1'}});
-      execFileSync(process.execPath, ['scripts/run.cjs', 'tauri', 'signer', 'sign', '--app-version', version, archive], {
-        cwd: root, stdio: ['ignore','ignore','inherit'],
-        env: {...env, TAURI_SIGNING_PRIVATE_KEY_PATH:keyPath, TAURI_SIGNING_PRIVATE_KEY_PASSWORD:password},
-      });
-      const signature = fs.readFileSync(archive + '.sig','utf8').trim();
-      checkSignature(signature, publicKey, version);
-      const manifest = {
-        version, notes, pub_date:new Date().toISOString(),
-        platforms:{[target]:{signature, url:baseUrl + name}},
-      };
-      fs.writeFileSync(path.join(staging, 'latest.json'), JSON.stringify(manifest,null,2) + '\n');
-      for (const file of [name, name + '.sig', 'latest.json']) {
-        fs.renameSync(path.join(staging,file), path.join(dist,file));
+      const platforms = {};
+      for (const {arch,updater} of targets) {
+        const bundle = bundles.find(item=>item.arch === arch)?.bundle;
+        assert.ok(bundle && path.basename(bundle)==='Lens.app','Missing Lens bundle for '+arch);
+        const name = 'Lens-' + version + '-macOS-' + arch + '.app.tar.gz';
+        const archive = path.join(staging,name);
+        execFileSync('/usr/bin/tar', ['--no-xattrs', '--no-mac-metadata', '--no-acls', '--no-fflags',
+          '-czf', archive, '-C', path.dirname(bundle), 'Lens.app'], {env:{...env, COPYFILE_DISABLE:'1'}});
+        execFileSync(process.execPath, ['scripts/run.cjs', 'tauri', 'signer', 'sign', '--app-version', version, archive], {
+          cwd: root, stdio: ['ignore','ignore','inherit'],
+          env: {...env, TAURI_SIGNING_PRIVATE_KEY_PATH:keyPath, TAURI_SIGNING_PRIVATE_KEY_PASSWORD:password},
+        });
+        const signature = fs.readFileSync(archive + '.sig','utf8').trim();
+        checkSignature(signature, publicKey, version);
+        platforms[updater] = {signature,url:baseUrl+name};
       }
-      console.log('Created signed ' + target + ' update and dist/latest.json');
+      const manifest = {version, notes, pub_date:new Date().toISOString(), platforms};
+      for (const file of fs.readdirSync(staging)) {
+        fs.renameSync(path.join(staging,file),path.join(dist,file));
+      }
+      fs.writeFileSync(path.join(staging,'latest.json'), JSON.stringify(manifest,null,2)+'\n');
+      fs.renameSync(path.join(staging,'latest.json'),path.join(dist,'latest.json'));
+      console.log('Signed '+Object.keys(platforms).join(', ')+' and wrote dist/latest.json');
     } finally {
       fs.rmSync(staging,{recursive:true,force:true});
     }
   };
 }
 
-module.exports = {prepareUpdates};
+module.exports = {prepareUpdates,takeSigningCredentials};

@@ -1,9 +1,9 @@
 // The local sidebar shares a window with, but never a document or IPC
 // capability with, the remote pages. A narrow window uses a temporary switcher.
 use crate::{
-    appearance, browser,
+    browser,
     config::Theme,
-    history,
+    platform::{self, history},
     tabs::{Page, Session},
     Lens,
 };
@@ -69,15 +69,9 @@ pub fn docked(window: &Window) -> bool {
 pub fn create(window: &Window) -> tauri::Result<()> {
     let builder = WebviewBuilder::new(LABEL, WebviewUrl::App("sidebar.html".into()))
         .initialization_script(crate::locale::bundled())
-        .on_navigation(|url| {
-            url.path() == "/sidebar.html"
-                && matches!(
-                    (url.scheme(), url.host_str()),
-                    ("tauri", Some("localhost")) | ("http" | "https", Some("tauri.localhost"))
-                )
-        });
+        .on_navigation(|url| platform::local_page(url, "/sidebar.html"));
     let view = window.add_child(
-        crate::edition::CURRENT.page(builder),
+        window.state::<crate::edition::WebProfile>().page(builder),
         LogicalPosition::new(0., 0.),
         LogicalSize::new(WIDTH, size(window)?.height),
     )?;
@@ -190,7 +184,7 @@ pub async fn sidebar_state(webview: Webview) -> Result<SidebarState, String> {
         pages,
         active,
         theme,
-        inset: appearance::inset(&webview),
+        inset: platform::inset(&webview),
         back: back || chat_back,
         forward,
     })

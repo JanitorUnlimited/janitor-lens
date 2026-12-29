@@ -1,6 +1,11 @@
 // A tab is a live webview in one window, with shared website storage.
 // Switching pages never navigates, recreates the window or copies a draft.
-use crate::{edition::CURRENT, history, sidebar, tabs::Session};
+use crate::{
+    edition::{WebProfile, CURRENT},
+    platform::{self, history},
+    sidebar,
+    tabs::Session,
+};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tauri::{
     webview::{NewWindowResponse, WebviewBuilder},
@@ -120,20 +125,10 @@ pub fn current(app: &AppHandle) -> Option<Webview> {
 }
 
 fn window(app: &AppHandle) -> tauri::Result<Window> {
-    use tauri::utils::config::WindowConfig;
     if let Some(window) = app.get_window(WINDOW) {
         return Ok(window);
     }
-    let config = WindowConfig {
-        label: WINDOW.into(),
-        #[cfg(target_os = "macos")]
-        title_bar_style: tauri::TitleBarStyle::Overlay,
-        #[cfg(target_os = "macos")]
-        hidden_title: true,
-        #[cfg(target_os = "macos")]
-        traffic_light_position: Some(tauri::utils::config::LogicalPosition { x: 13., y: 26. }),
-        ..Default::default()
-    };
+    let config = platform::workspace_config(WINDOW);
     let size = app.state::<crate::window_size::Workspace>().current();
     let window = WindowBuilder::from_config(app, &config)?
         .title(CURRENT.name)
@@ -210,7 +205,7 @@ fn create(app: &AppHandle, url: Url) -> tauri::Result<Webview> {
             }
         });
     let view = window.add_child(
-        CURRENT.page(builder),
+        app.state::<WebProfile>().page(builder),
         PhysicalPosition::new(0, 0),
         window.inner_size()?,
     )?;

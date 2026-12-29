@@ -1,0 +1,38 @@
+# Lens privacy and security
+
+[По-русски](README.ru.md) · [Installation](../install/README.md)
+
+Lens opens the live JanitorAI website. It has no separate Lens account or cloud sync service. **Local storage does not make the conversation private from JanitorAI or the providers you use.** Only connect services you trust.
+
+## What leaves your Mac
+
+| Destination | What the service receives |
+|---|---|
+| JanitorAI | Sign-in, messages, proxy profiles including configured API keys, and the plain recap when you choose **Save to Janitor**. Messages can contain file markers such as `{{image:UUID}}`. The site can access the editor, paste events and displayed attachments. |
+| Model providers | The API key for their profile and the inputs for each request. Chat context can include earlier files, enabled avatars, memory, trackers and tool results. Summarizing can send selected turns, earlier recap passages and tracker data to a separate model. |
+| Illustration providers | **Preview prompt** already contacts the prompt writer with scene text and instructions. The image generator gets the final prompt. **Send images to** controls which models receive reference images. |
+| Web tools | When enabled, Keenable or Tavily receives the model’s search query or links selected for reading. Queries may reveal story details. Avoid sharing private links. Lens returns excerpts to the chat model and can save sources with the reply. |
+| GitHub | Lens checks for stable releases by default at most once a day. GitHub receives ordinary network information such as your IP address. The update request omits chat data, JanitorAI cookies, keys and local profile IDs. |
+
+Verify each provider address under **API Settings → Provider → Proxy** before entering a key or loading a model catalog. Check assignments under **Lens Settings → Models**. Providers set their own retention and billing policies. **Exclude from context** changes future chat requests. Information may still appear in a recap or another message, and prior transmissions cannot be recalled.
+
+To disable background checks, open **Lens Settings → About Lens → Check for updates in Lens tools** and turn off **Check GitHub automatically**. Installing an update requires confirmation. Lens Dev updates manually.
+
+## What stays on your Mac
+
+Lens stores local story records, files and preferences under `~/Library/Application Support/` in `app.janitorlens.client/` for Lens or `app.janitorlens.desktop/` for Lens Dev. WebKit keeps site data and sign-in sessions. Tabs in one edition share the login. Signing into the same JanitorAI account in both editions gives both access to that account’s online data.
+
+Lens does not add encryption to local files or databases. Use separate macOS logins on shared computers. The optional [browser proxy](../../README.md#optional-browser-proxy) is independent of JanitorAI logins. Its local URL includes a secret. Keep it out of screenshots and bug reports.
+
+Draft attachments stay in memory until JanitorAI confirms the message or edit, or a provider accepts the request. Closing the tab discards unsent files. Imports into the **Reference Library** are saved immediately and shared across that account’s chats.
+
+## Clear one chat
+
+Open older forks first so Lens can identify shared files. Go to **Lens Settings → Storage → Saved files & story data → Manage** and verify the chat.
+
+- **Saved files** removes local attachments, illustrations and their prompts. Other known chats keep shared copies.
+- **Story data** clears local memory, archived sources, the map, tasks, trackers, inventory and saved web sources.
+- **Web cache** clears temporary search results and page text.
+- **All local data** also resets chat settings, pins and exclusions. Review exclusions before sending again.
+
+Signing out keeps local records. Lens cleans up a chat when it sees JanitorAI confirm deletion. If you deleted it elsewhere, use **All local data**. Local cleanup preserves JanitorAI messages, their file markers and the synced recap. Manage shared references separately in **Lens Settings → Image generation → Reference Library**.

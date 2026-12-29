@@ -11,6 +11,9 @@ use std::{
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_updater::{Update, Updater, UpdaterExt};
 
+mod package;
+use package::Package;
+
 const DAY: u64 = 24 * 60 * 60;
 const CHECK_ERROR: &str = "Could not check for updates.";
 const INSTALL_ERROR: &str = "Could not install the update.";
@@ -308,6 +311,11 @@ async fn fetch(
 }
 
 async fn latest(app: &AppHandle) -> Result<Check, ()> {
+    let package = Package::current().ok_or(())?;
+    let exe = std::env::current_exe().map_err(|_| ())?;
+    if !package.is_installed(&exe) {
+        return Err(());
+    }
     let endpoint = app.config().plugins.0.get("updater").ok_or(())?["endpoints"][0]
         .as_str()
         .ok_or(())?;
@@ -315,23 +323,15 @@ async fn latest(app: &AppHandle) -> Result<Check, ()> {
     let Some(bytes) = fetch(&url, 18, MANIFEST_LIMIT, |_, _| {}).await? else {
         return Ok(Check::Unpublished);
     };
-    // A loose development executable has no application bundle to replace.
-    let exe = std::env::current_exe().map_err(|_| ())?;
-    let bundle = tauri_plugin_updater::extract_path_from_executable(&exe).map_err(|_| ())?;
-    if bundle.extension().is_none_or(|suffix| suffix != "app")
-        || !exe.ends_with("Contents/MacOS/lens")
-    {
-        return Err(());
-    }
     let updater = app
         .updater_builder()
         .executable_path(exe)
         .build()
         .map_err(|_| ())?;
-    offer(&updater, endpoint, &bytes)
+    offer(&updater, endpoint, &bytes, package)
 }
 
-fn offer(updater: &Updater, endpoint: &str, bytes: &[u8]) -> Result<Check, ()> {
+fn offer(updater: &Updater, endpoint: &str, bytes: &[u8], package: Package) -> Result<Check, ()> {
     let json = serde_json::from_slice(bytes).map_err(|_| ())?;
     // Let Tauri compare semver, select the platform, bind the signed version
     // and use the public key embedded in this build for final verification.
@@ -342,12 +342,8 @@ fn offer(updater: &Updater, endpoint: &str, bytes: &[u8]) -> Result<Check, ()> {
         .strip_suffix("/latest/download/latest.json")
         .ok_or(())?;
     let version = &update.version;
-    let arch = match std::env::consts::ARCH {
-        "aarch64" => "arm64",
-        "x86_64" => "x86_64",
-        _ => return Err(()),
-    };
-    let expected = format!("{base}/download/v{version}/Lens-{version}-macOS-{arch}.app.tar.gz");
+    let name = package.filename(version);
+    let expected = format!("{base}/download/v{version}/{name}");
     if version.contains(['-', '+'])
         || update.download_url.as_str() != expected
         || update.signature.is_empty()
