@@ -1,0 +1,6 @@
+{
+  "identifier": "dev-tools",
+  "windows": ["settings"],
+  "local": true,
+  "permissions": ["open-image-test"]
+}

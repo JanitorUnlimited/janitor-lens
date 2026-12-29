@@ -1,0 +1,29 @@
+.DS_Store
+/target/
+/src-tauri/target/
+/src-tauri/gen/
+/node_modules/
+.env
+.env.*
+*.log
+/Janitor Lens.app/
+/Lens Dev.app/
+/Lens.app/
+/dist/
+
+# Local identities, release signing materials and user data
+*.app/
+*.key
+*.key.pub
+*.pem
+*.p8
+*.p12
+*.mobileprovision
+*.sqlite*
+*.db
+*.db-*
+*.keychain*
+/AGENTS.md
+/docs/rc-0.6-audit/
+/docs/rc-0.6-rc1/
+/docs/rc-0.6-rc2/

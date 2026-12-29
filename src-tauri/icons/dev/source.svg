@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0.45" y2="1">
+      <stop stop-color="#bd90ff"/><stop offset="0.45" stop-color="#8350ed"/><stop offset="1" stop-color="#3e269d"/>
+    </linearGradient>
+    <linearGradient id="glass" x1=".2" y1="0" x2=".72" y2="1">
+      <stop stop-color="#3b295f"/><stop offset="1" stop-color="#151127"/>
+    </linearGradient>
+    <linearGradient id="iris" x1=".7" y1="0" x2=".2" y2="1">
+      <stop stop-color="#b895ff"/><stop offset="1" stop-color="#5d39cc"/>
+    </linearGradient>
+  </defs>
+  <rect x="102" y="106" width="820" height="820" rx="188" fill="#261558"/>
+  <rect x="102" y="98" width="820" height="820" rx="188" fill="url(#tile)" stroke="#aa85ff" stroke-width="4"/>
+  <path d="M497 195c171 0 304 117 304 277S668 753 497 753c-43 0-81-6-116-19l-125 61q-28 13-21-19l29-122c-46-50-73-112-73-182 0-160 133-277 306-277Z" fill="url(#glass)"/>
+  <circle cx="496" cy="470" r="194" fill="#ded2ff"/>
+  <circle cx="496" cy="470" r="160" fill="url(#iris)"/>
+  <path d="M486 340Q505 453 617 469Q505 484 486 602Q469 484 354 469Q469 453 486 340Z" fill="#faf6ff"/>
+  <circle cx="588" cy="376" r="26" fill="#faf6ff"/>
+  <rect x="542" y="648" width="335" height="209" rx="66" fill="#151125" stroke="#ac8afa" stroke-width="11"/>
+  <path d="m642 708-48 44 48 44m133-88 48 44-48 44m-44-106-45 125" stroke="#e9e1ff" stroke-width="27" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</svg>

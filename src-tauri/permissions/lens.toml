@@ -1,0 +1,34 @@
+[[permission]]
+identifier = "configure-lens"
+description = "Manage local provider settings, copy a proxy URL and open application windows."
+commands.allow = ["get_settings", "last_request", "save_upstream", "copy_proxy", "open_janitor", "update_status", "set_auto_update", "check_update", "install_update"]
+
+[[permission]]
+identifier = "use-images"
+description = "Stage and remove images and text files in memory and load attachments by identifier."
+commands.allow = ["store_image", "store_text", "read_text", "discard_images", "load_image"]
+
+[[permission]]
+identifier = "stream-local"
+description = "Use a JanitorAI profile to list models and stream chat completions from approved providers."
+commands.allow = ["lens_fetch", "lens_cancel", "provider_matches", "list_models", "list_image_models", "generate_illustration", "illustration_presets", "illustration_settings", "illustration_library", "illustrations", "lens_web", "lens_open_source"]
+
+[[permission]]
+identifier = "lens-interface"
+description = "Choose a theme, navigate the active page, and open the tools window."
+commands.allow = ["profile_ready", "lens_document", "lens_profile", "lens_locale", "lens_interface", "lens_features", "set_lens_theme", "open_lens_tools", "open_attachment_cache", "observe_attachments", "page_action"]
+
+[[permission]]
+identifier = "scene-trackers"
+description = "Read and update scene tracking for the current conversation."
+commands.allow = ["scene_trackers"]
+
+[[permission]]
+identifier = "manage-tabs"
+description = "Read tab titles and switch or close tabs in the local sidebar."
+commands.allow = ["sidebar_state", "sidebar_action", "update_status", "open_updates"]
+
+[[permission]]
+identifier = "manage-attachment-cache"
+description = "Inspect or clear local attachment storage from the Lens cache window."
+commands.allow = ["cache_summary", "clear_attachment_cache"]

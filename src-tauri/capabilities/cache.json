@@ -1,0 +1,6 @@
+{
+  "identifier": "cache",
+  "local": true,
+  "webviews": ["cache"],
+  "permissions": ["manage-attachment-cache"]
+}

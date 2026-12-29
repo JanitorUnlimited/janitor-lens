@@ -1,0 +1,7 @@
+{
+  "identifier": "janitor",
+  "local": false,
+  "remote": { "urls": ["https://janitorai.com/*", "https://www.janitorai.com/*"] },
+  "webviews": ["janitor", "janitor-*"],
+  "permissions": ["use-images", "stream-local", "lens-interface", "scene-trackers", "core:window:allow-start-dragging", "core:window:allow-internal-toggle-maximize"]
+}

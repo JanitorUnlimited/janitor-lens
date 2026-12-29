@@ -1,0 +1,155 @@
+:root {
+  color-scheme: dark;
+  font: 14px/1.4 system-ui, sans-serif;
+  --surface: #292a30;
+  --text: #f0eff5;
+  --controls: #dadbe2;
+  --muted: #a9aab6;
+  --active: #404049;
+  --focus: #c3afff;
+  --inset: 6px;
+}
+:root[data-lens-theme="dark"] {
+  --surface: #171717;
+  --text: #ececec;
+  --controls: #d4d4d4;
+  --muted: #aaa;
+  --active: #2f2f2f;
+  --focus: #d4bdff;
+}
+:root[data-lens-inset] { --inset: 84px; }
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  height: 100vh;
+  overflow: hidden;
+  background: var(--surface);
+  border-right: 1px solid #ffffff10;
+  color: var(--text);
+  -webkit-user-select: none;
+  user-select: none;
+}
+button {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 0;
+  border-radius: 8px;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+button:disabled { opacity: .32; cursor: default; }
+@media (prefers-reduced-motion:no-preference) {
+  button { transition: background-color .14s, color .14s, opacity .14s; }
+  li { transition: background-color .14s; }
+}
+button:enabled:hover { background: #ffffff12; }
+button:enabled:active { background: #ffffff1c; }
+button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  height: 48px;
+  padding: 0 8px 0 var(--inset);
+  color: var(--controls);
+}
+header button { width: 32px; height: 32px; }
+[data-action="toggle"] { margin-right: auto; }
+:root[data-dev] [data-action="toggle"] { position:relative; }
+:root[data-dev] [data-action="toggle"]::after {
+  content:"DEV"; position:absolute; right:-3px; bottom:0; padding:2px 3px; border-radius:4px;
+  font:700 8px/1 system-ui; letter-spacing:.03em; background:#c7acff; color:#28144f;
+}
+[data-action="toggle"] svg { width: 22px; height: 22px; stroke-width: 1.65; }
+
+nav { display: flex; flex-direction: column; height: calc(100% - 48px); }
+nav > button, footer button {
+  flex: none;
+  justify-content: start;
+  height: 38px;
+  margin: 0 8px;
+  padding: 0 10px;
+  font-weight: 500;
+}
+nav > button svg, footer svg { color: var(--controls); }
+h1 { margin: 18px 19px 6px; color: var(--muted); font-size: 12px; font-weight: 550; }
+ul {
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  list-style: none;
+  margin: 0;
+  padding: 0 8px;
+}
+li { display: flex; align-items: center; padding-right: 5px; border-radius: 9px; }
+li + li { margin-top: 2px; }
+li:hover { background: #ffffff0c; }
+li.active { position: relative; background: var(--active); }
+li.active::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  width: 3px;
+  height: 16px;
+  border-radius: 0 3px 3px 0;
+  background: var(--focus);
+  pointer-events: none;
+}
+[aria-current="page"] { font-weight: 550; }
+[data-action="select"] {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  padding: 0 6px 0 11px;
+  height: 36px;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-action="select"]:enabled:hover { background: transparent; }
+[data-action="close"] {
+  width: 26px;
+  height: 26px;
+  color: var(--muted);
+  border-radius: 6px;
+}
+[data-action="close"] svg { width: 16px; height: 16px; stroke-width: 1.45; }
+[data-action="close"]:hover { color: var(--text); }
+@media (hover:hover) and (pointer:fine) {
+  li:not(.active,:hover,:focus-within) [data-action="close"] { opacity: .7; }
+}
+p { padding: 0 18px; font-size: 12px; color: #ffb5c3; }
+p:empty { display: none; }
+footer { display: flex; flex-direction: column; padding: 8px 0; border-top: 1px solid #ffffff10; }
+footer button[hidden] { display: none; }
+[data-action="updates"] { color: var(--focus); background: #b090ff12; margin-bottom: 3px; }
+[data-action="updates"] svg { color: inherit; }
+@media (min-width: 500px) {
+  body { border-right: 0; }
+  header { padding-right: 12px; gap: 4px; }
+  nav { padding: 0 6px; }
+  [data-action="select"], nav > button, footer button { height: 42px; }
+}
+@media (pointer:coarse) {
+  header button, [data-action="close"] { width: 44px; height: 44px; }
+  [data-action="select"], nav > button, footer button { height: 44px; }
+}

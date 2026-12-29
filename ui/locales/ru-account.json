@@ -1,0 +1,6 @@
+{
+  "Wait for your Janitor profile.": "Дождитесь загрузки профиля Janitor.",
+  "This account uses your previous Lens data.": "К этому аккаунту привязаны данные предыдущей версии Lens.",
+  "This account has separate local data.": "У этого аккаунта отдельное локальное хранилище.",
+  "Waiting for your signed-in Janitor profile. Local data is locked.": "Ожидается вход в профиль Janitor. Доступ к локальным данным закрыт."
+}

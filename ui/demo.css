@@ -1,0 +1,54 @@
+main {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: clamp(12px, 3.2vh, 24px);
+  height: 100vh;
+  padding: clamp(14px, 4vh, 30px) clamp(20px, 5vw, 36px);
+}
+p { margin-top: 5px; }
+section {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  background: var(--lens-well);
+  border: 1px solid var(--lens-line);
+  border-radius: 15px;
+  padding: 14px;
+}
+#empty { text-align: center; }
+#empty svg { width: clamp(36px, 11vh, 66px); }
+h2 { font-weight: 500; margin: 10px 0 6px; }
+.message {
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding-inline: 5px;
+}
+.message img { margin-inline: auto !important; max-height: 36vh !important; }
+#result {
+  color: var(--lens-green);
+  text-align: center;
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+  overflow: auto;
+}
+#result.error { color: var(--lens-red); }
+form { display: grid; gap: 14px; }
+
+textarea {
+  resize: none;
+  border-radius: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  font: inherit;
+}
+.actions { display: flex; justify-content: space-between; gap: 8px; }
+.actions button { min-height: 40px; }
+#copy-message { align-self: center; margin-top: 4px; }
+@media (max-height: 550px) {
+  main { gap: 10px; padding-block: 12px; }
+  h1 { font-size: 19px; }
+  textarea { height: 64px; padding: 9px 12px; }
+  form { gap: 10px; }
+  section { padding: 8px; }
+}

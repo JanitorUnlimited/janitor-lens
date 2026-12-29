@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lens tools</title>
+  <link rel="stylesheet" href="tools.css">
+  <link rel="stylesheet" href="settings.css">
+  <script defer src="tools.js"></script>
+  <script defer src="settings.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <svg class="logo" viewBox="100 96 824 824" fill="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="glow" x1=".25" y1=".08" x2=".75" y2="1">
+            <stop stop-color="#eee6ff"/><stop offset=".46" stop-color="#b9a2ff"/><stop offset="1" stop-color="#7861eb"/>
+          </linearGradient>
+        </defs>
+        <rect x="102" y="98" width="820" height="820" rx="188" fill="#373148" stroke="#55506a" stroke-width="4"/>
+        <path d="M512 217c173 0 306 119 306 279S684 777 512 777c-43 0-81-6-116-19l-125 61q-28 13-21-19l29-122c-46-50-73-112-73-182 0-160 133-279 306-279Z" fill="url(#glow)"/>
+        <circle cx="512" cy="498" r="189" fill="#211e34"/>
+        <circle cx="512" cy="498" r="154" fill="#46377d"/>
+        <path d="M504 366Q524 475 625 494Q525 510 504 626Q485 510 382 494Q485 475 504 366Z" fill="#efeaff"/>
+        <circle cx="601" cy="404" r="26" fill="#efeaff"/>
+      </svg>
+      <div>
+        <h1>Lens tools</h1>
+        <p>Connection status and browser proxy</p>
+      </div>
+      <span id="status" role="status">Checking proxy…</span>
+    </header>
+
+    <section id="updates" aria-labelledby="updates-title" hidden>
+      <div class="update-controls">
+        <div>
+          <h2 id="updates-title">Software updates <span id="installed-version"></span></h2>
+          <label title="Lens checks for updates on launch, at most once a day.">
+            <input type="checkbox" id="auto-update" disabled>
+            Check GitHub automatically
+          </label>
+        </div>
+        <button id="update-action" type="button" disabled>Check for updates</button>
+      </div>
+      <p id="update-message" role="status"></p>
+      <progress id="update-progress" aria-label="Downloading update" hidden></progress>
+      <p id="update-notes" dir="auto" hidden></p>
+      <dialog id="update-dialog" aria-labelledby="restart-title" aria-describedby="restart-warning">
+        <h2 id="restart-title"></h2>
+        <p id="restart-warning">Lens will restart after installation. Save any drafts or edits first. Unsaved changes will be lost.</p>
+        <div class="restart-actions">
+          <button id="cancel-update" type="button" autofocus>Cancel</button>
+          <button id="install-update" class="primary" type="button">Update &amp; restart</button>
+        </div>
+      </dialog>
+    </section>
+
+    <section class="receipt" aria-labelledby="receipt-title">
+      <div class="caption">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M1 10h4l3-7 4 14 3-7h4"/>
+        </svg>
+        <h2 id="receipt-title">Last request</h2>
+      </div>
+      <div id="last-request" role="status" aria-atomic="true">
+        <time id="when"></time>
+        <div class="response">
+          <strong id="host">No requests yet</strong>
+          <span id="http" hidden></span>
+        </div>
+        <p id="result">Send a chat message to see the provider and response status here.</p>
+      </div>
+    </section>
+
+    <section class="profiles">
+      <h2>Connect a model</h2>
+      <p>In a chat, open <strong>API Settings → Provider → Proxy</strong>. Choose <strong>+ New</strong> or <strong>Edit</strong>.</p>
+      <p>Enter a /v1 base URL or the full chat endpoint and a key if needed. Choose a default under <strong>Models</strong> or type its ID. Save the profile and prompt in JanitorAI.</p>
+      <p>Use the sliders icon in the chat header to open <strong>Lens Settings → Models</strong> and assign a different model for chat or memory generation. JanitorAI stores the API keys.</p>
+    </section>
+
+    <details class="browser">
+      <summary>Proxy for an external browser</summary>
+      <p>Use this only when chatting in a separate browser. These settings leave your JanitorAI profiles unchanged.</p>
+      <form id="provider">
+        <label for="url">Provider API URL</label>
+        <div class="row">
+          <input id="url" type="url" required disabled autocomplete="off" autocapitalize="off"
+            spellcheck="false" aria-describedby="provider-help" placeholder="https://…/v1/chat/completions">
+          <button id="save" type="submit" disabled>Save</button>
+        </div>
+        <p id="provider-help">Use a URL ending in /v1 or /chat/completions. Leave out the API key.</p>
+      </form>
+      <h3>Local proxy URL</h3>
+      <div class="row">
+        <code id="address">…</code>
+        <button id="copy" type="button" disabled>Copy URL</button>
+      </div>
+      <p>Paste this into <strong>Proxy URL</strong> in your browser. If you switch providers, update both the URL and the API key in that profile.</p>
+    </details>
+    <div id="error" role="alert" hidden></div>
+
+    <footer>
+      <p>Lens stores images on this device and sends them to your provider with chat messages.</p>
+      <button id="open" class="primary" type="button" disabled>
+        Open JanitorAI
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13 13 3M4 3h9v9"/></svg>
+      </button>
+    </footer>
+  </main>
+</body>
+</html>

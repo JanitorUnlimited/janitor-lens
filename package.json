@@ -1,0 +1,20 @@
+{
+  "name": "janitor-lens",
+  "private": true,
+  "version": "0.6.2-rc.4",
+  "scripts": {
+    "dev": "node scripts/run.cjs tauri dev --no-dev-server",
+    "build": "npm run build:dev",
+    "build:dev": "node scripts/package-macos.cjs dev",
+    "build:public": "node scripts/package-macos.cjs public",
+    "verify:update": "node scripts/run.cjs cargo test --locked --manifest-path src-tauri/Cargo.toml --features public-build install_packaged_update_in_tempdir -- --ignored",
+    "release:mac": "node scripts/package-macos.cjs public --updates",
+    "build:both": "npm run build:dev && npm run build:public",
+    "test": "node scripts/run.cjs cargo test --manifest-path src-tauri/Cargo.toml && npm run test:ui",
+    "test:ui": "node --test tests/*.cjs"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0",
+    "playwright": "^1.66.1"
+  }
+}

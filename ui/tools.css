@@ -1,0 +1,100 @@
+:root {
+  color-scheme: dark;
+  font: 14px/1.45 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --lens-page: #19191f;
+  --lens-surface: #222229;
+  --lens-well: #15151c;
+  --lens-field: #121217;
+  --lens-raised: #302f39;
+  --lens-line: #383740;
+  --lens-edge: #43424d;
+  --lens-text: #f3f2f7;
+  --lens-muted: #b7b5c3;
+  --lens-accent: #c1b4ff;
+  --lens-green: #8addbd;
+  --lens-red: #ffabae;
+  background: var(--lens-page);
+  color: var(--lens-text);
+}
+
+html[data-lens-theme="dark"] {
+  --lens-page: #212121;
+  --lens-surface: #2f2f2f;
+  --lens-well: #171717;
+  --lens-field: #171717;
+  --lens-raised: #2f2f2f;
+  --lens-line: #454545;
+  --lens-edge: #454545;
+  --lens-text: #ececec;
+  --lens-muted: #b4b4b4;
+  --lens-accent: #d4bdff;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body, h1, h2, h3, p { margin: 0; }
+main { max-width: 760px; margin: auto; }
+h1 { font-size: 21px; line-height: 1.25; letter-spacing: -.5px; }
+h2 { font-size: 16px; font-weight: 600; letter-spacing: -.2px; }
+p { color: var(--lens-muted); font-size: 13px; }
+input, textarea { background: var(--lens-field); color: var(--lens-text); border: 1px solid var(--lens-edge); }
+input::placeholder, textarea::placeholder { color: var(--lens-muted); opacity: .85; }
+.keys {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: 4px;
+  vertical-align: 1px;
+}
+kbd {
+  min-width: 23px;
+  padding-inline: 5px;
+  font: 500 12px/19px -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  text-align: center;
+  background: #ffffff0a;
+  border: 1px solid #ffffff24;
+  border-bottom-width: 2px;
+  border-radius: 5px;
+}
+main button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--lens-text);
+  background: var(--lens-raised);
+  border: 1px solid var(--lens-edge);
+  border-radius: 9px;
+  padding: 0 16px;
+  min-height: 38px;
+  font: 500 14px/1.3 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.primary { background: var(--lens-accent); color: #20193f; font-weight: 600; border: 0; }
+.link {
+  color: var(--lens-accent);
+  font-size: 13px;
+  min-height: 26px;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+button:disabled { opacity: .48; cursor: default; }
+button:enabled:hover { filter: brightness(1.12); }
+button:enabled:active { filter: brightness(.9); }
+.link:enabled:hover { text-decoration: underline; text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--lens-accent); outline-offset: 2px; }
+button[aria-busy=true] { cursor: progress; }
+@media (prefers-reduced-motion:no-preference) {
+  button { transition: background-color .14s, filter .14s, opacity .14s; }
+  button[aria-busy=true]:not(#refresh) { animation:lens-pulse .8s ease-in-out .2s infinite alternate; }
+  #refresh[aria-busy=true] svg { animation:lens-turn .9s linear .2s infinite; }
+  dialog[open] { animation:lens-appear .14s ease-out; }
+  @keyframes lens-pulse { from {opacity:.48} to {opacity:.9} }
+  @keyframes lens-turn { to {transform:rotate(1turn)} }
+  @keyframes lens-appear { from {opacity:.25; translate:0 4px} }
+}
+@media (pointer:coarse) {
+  main button, main button.clear, main #refresh { min-height:44px; min-width:44px; }
+  input, textarea { font-size:16px; }
+}

@@ -1,0 +1,9 @@
+[[permission]]
+identifier = "open-image-test"
+description = "Open the offline image test from Lens Dev."
+commands.allow = ["open_demo"]
+
+[[permission]]
+identifier = "check-message"
+description = "Validate a mock chat completion without using a provider."
+commands.allow = ["check_message", "copy_for_browser"]

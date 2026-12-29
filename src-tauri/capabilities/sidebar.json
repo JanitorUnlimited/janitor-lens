@@ -1,0 +1,6 @@
+{
+  "identifier": "sidebar",
+  "local": true,
+  "webviews": ["sidebar"],
+  "permissions": ["manage-tabs", "core:window:allow-start-dragging", "core:window:allow-internal-toggle-maximize"]
+}

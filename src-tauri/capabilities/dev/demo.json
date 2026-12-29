@@ -1,0 +1,5 @@
+{
+  "identifier": "demo",
+  "windows": ["demo"],
+  "permissions": ["use-images", "check-message"]
+}

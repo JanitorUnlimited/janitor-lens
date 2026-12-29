@@ -1,0 +1,22 @@
+{
+  "Test image paste": "Проверка вставки изображений",
+  "Preview a chat attachment. The test runs on this device.": "Посмотрите, как выглядит вложение в чате. Проверка выполняется на устройстве.",
+  "Image preview and test result": "Предпросмотр и результат проверки",
+  "Paste an image": "Вставьте изображение",
+  "PNG, JPEG or WebP up to 8 MB each": "PNG, JPEG или WebP до 8 МБ каждое",
+  "Copy message for browser": "Скопировать для браузера",
+  "Paste an image here and add an optional message…": "Вставьте изображение и при желании добавьте сообщение…",
+  "Use sample": "Взять пример",
+  "Check image": "Проверить",
+  "Paste images in chat": "Вставка в чат",
+  "Test image paste locally": "Проверить вставку",
+  "Copied. Paste into a JanitorAI chat that uses the Lens browser proxy.": "Скопировано. Вставьте в чат JanitorAI с прокси Lens для браузера.",
+  "Ready to check. You can add a message below.": "Можно начинать проверку. Если хотите, добавьте сообщение ниже.",
+  "Check passed": "Проверка пройдена",
+  "Couldn’t create the sample image.": "Не удалось создать пример изображения.",
+  "Image paste is unavailable. Reopen this window and try again.": "Вставка изображения недоступна. Откройте это окно заново и попробуйте ещё раз.",
+  "Could not start the local proxy on port 8765. Free the port and restart Lens Dev.": "Освободите порт 8765 и перезапустите Lens Dev, чтобы подключить локальный прокси.",
+  "Paste an image into the message field first.": "Сначала вставьте изображение в поле сообщения.",
+  "Could not copy the message.": "Не удалось скопировать сообщение.",
+  "Connection details and image tests": "Сведения о подключении и проверка изображений"
+}
