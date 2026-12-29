@@ -14,6 +14,7 @@ assert.ok(process.platform==='linux' && process.arch==='x64','Build on an x86-64
 const {version} = require('../package.json');
 assert.equal(require('../src-tauri/tauri.conf.json').version,version);
 const product = dev ? 'Lens Dev' : 'Lens';
+const productName = 'Janitor '+product;
 const binary = dev ? 'janitor-lens-dev' : 'janitor-lens';
 const dist = path.join(root,'dist');
 const bundles = path.resolve(root,process.env.CARGO_TARGET_DIR || 'src-tauri/target','release/bundle');
@@ -24,7 +25,7 @@ delete process.env.RUSTFLAGS;
 process.env.NO_STRIP='true'; // Rust already strips its executable.
 const options=['--bundles','deb,appimage','--ci'];
 if (!dev) options.push('--config',JSON.stringify({
-  ...require('../src-tauri/tauri.public.conf.json'),productName:'Janitor Lens',mainBinaryName:binary
+  ...require('../src-tauri/tauri.public.conf.json'),productName,mainBinaryName:binary
 }));
 function run(tool,args) {
   execFileSync(tool,args,{cwd:root,stdio:'inherit'});
@@ -65,10 +66,8 @@ run(process.execPath,['scripts/run.cjs','tauri','build',...options,'--','--locke
 fs.mkdirSync(dist,{recursive:true});
 for (const {ext} of linux.targets) {
   const folder=path.join(bundles,ext.toLowerCase());
-  const matches=fs.readdirSync(folder).filter(file=>file.endsWith('.'+ext) &&
-    file.includes(version) && /dev/i.test(file)===dev);
-  assert.equal(matches.length,1,'Expected exactly one '+ext+' for '+version+' in '+folder);
-  const source=path.join(folder,matches[0]);
+  // A restored build cache may also contain release candidates of this version.
+  const source=path.join(folder,productName+'_'+version+'_amd64.'+ext);
   const file=path.join(dist,linux.name(product,version,ext));
   if (ext==='deb') prepareDeb(source,file);
   else {

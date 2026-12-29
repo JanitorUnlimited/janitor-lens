@@ -2,17 +2,17 @@
 
 Lens is an unofficial Tauri 2 desktop app that adds tabs, attachments, illustration tools, scene tracking, Dynamic Memory, per-chat context controls and an OpenAI-compatible model picker to the JanitorAI website.
 
-[Install Lens](docs/install/README.md) · [Установка Lens](docs/install/README.ru.md) · [Privacy and security](docs/privacy/README.md) · [Данные и приватность](docs/privacy/README.ru.md)
+[Download Lens](https://github.com/JanitorUnlimited/janitor-lens/releases/latest) · [Installation](docs/install/README.md) · [Установка](docs/install/README.ru.md) · [Privacy and security](docs/privacy/README.md) · [Данные и приватность](docs/privacy/README.ru.md)
 
-RC7 supports Linux x86-64, Windows x64 and macOS on Apple silicon or Intel. Lens uses WebKitGTK on Linux, Microsoft Edge WebView2 on Windows and WKWebView on macOS.
+**Lens 0.6.2** supports Linux x86-64 (DEB or AppImage), Windows x64 (EXE) and macOS on Apple silicon or Intel (ZIP). Lens uses WebKitGTK on Linux, Microsoft Edge WebView2 on Windows and WKWebView on macOS.
+
+Already using Lens RC7? [Update from inside Lens](#updating-lens) to keep your local profile. On first launch, sign in to JanitorAI and [connect a model](#connect-a-model).
 
 ## Privacy and security
 
 Lens keeps its own chat files and story database locally. JanitorAI hosts the conversation and the synced recap. Your selected providers receive the data needed for each request. Web tools can send queries or links to a search provider. The public app checks GitHub for updates by default. The [data guide](docs/privacy/README.md) explains these connections, local storage and how to clear a chat. Omit API keys, private chats and local proxy URLs from bug reports.
 
 ## Choose your edition
-
-[Как выбрать версию](docs/rc-0.6-rc3/README.md) · [Обновления в RC4](docs/rc-0.6-rc4/README.md)
 
 | App | Intended use | Bundle ID | Browser proxy |
 |---|---|---|---|
@@ -49,7 +49,7 @@ Run the `Lens-…-Windows-x86_64-setup.exe` package from `dist`. The installer t
 
 ## Build from source on macOS
 
-Install Node.js 20 or newer with npm, current stable Rust with Cargo and the Xcode Command Line Tools. RC7 was built with Rust 1.101.0. To create the public app for your Mac, run these commands from the project root.
+Install Node.js 20 or newer with npm, current stable Rust with Cargo and the Xcode Command Line Tools. To create the public app for your Mac, run these commands from the project root.
 
 ```sh
 npm ci
@@ -67,11 +67,13 @@ Sign in to JanitorAI. If you already have a **Proxy** profile, select it in a ch
 
 ## Updating Lens
 
-Open **Lens Settings → About Lens → Check for updates in Lens tools**. The public app checks GitHub Releases automatically at most once a day. You can turn off **Check GitHub automatically** or request a check at any time. The app makes a separate HTTPS request to GitHub without JanitorAI cookies, API keys, chats, or local profile identifiers. GitHub still receives ordinary network information such as your IP address.
+To upgrade from RC7 (`0.6.2-rc.7`) to stable `0.6.2`, open **Lens Settings → About Lens → Check for updates in Lens tools**. In **Software updates**, click **Check for updates** if the new version is not already listed.
 
 When a release is available, the sidebar shows a shortcut to the version and release notes. Save drafts and edits, then choose **Update… → Update & restart**. Lens checks the signature and signed version before replacing its macOS bundle or Linux AppImage, launching the Windows installer or requesting authorization for the Debian package. The operation leaves your local profile in place.
 
-RC3 and older versions require a manual upgrade to RC4 or later. **Lens Dev** always updates manually. The stable channel requires an anonymously accessible latest release with a signed package for the current architecture. A private repository, a draft or a prerelease alone cannot deliver public updates. See the [release guide](docs/releasing/README.md) for local signing and verification.
+Lens checks GitHub Releases for stable versions by default at most once a day. You can turn off **Check GitHub automatically** or request a check at any time. The HTTPS request omits JanitorAI cookies, API keys, chats and local profile identifiers. GitHub still receives ordinary network information such as your IP address.
+
+RC3 and earlier require a [manual upgrade](docs/install/README.md). **Lens Dev** always updates manually. See the [release guide](docs/releasing/README.md) for local signing and verification.
 
 ## Upgrading from Janitor Lens
 
