@@ -1,6 +1,6 @@
 # Lens privacy and security
 
-[По-русски](README.ru.md) · [Installation](../install/README.md)
+[Lens for JanitorAI](../../README.md) · [По-русски](README.ru.md) · [Installation](../install/README.md) · [User guide](../guide/README.md)
 
 Lens opens the live JanitorAI website. It has no separate Lens account or cloud sync service. **Local storage does not make the conversation private from JanitorAI or the providers you use.** Only connect services you trust.
 
@@ -24,7 +24,7 @@ On Linux, both formats use `$XDG_DATA_HOME` (default `~/.local/share`). Under it
 
 On Windows and macOS, Lens stores local story records, files and preferences under `%LOCALAPPDATA%` on Windows or `~/Library/Application Support/` on macOS, in `app.janitorlens.client/` for Lens or `app.janitorlens.desktop/` for Lens Dev. WebView2 on Windows and WebKit on macOS keep site data and sign-in sessions. The Windows browser profile is in the edition’s `WebView2` subfolder. Tabs in one edition share the login. Signing into the same JanitorAI account in both editions gives both access to that account’s online data.
 
-Lens does not add encryption to local files or databases. Use separate OS logins on shared computers. The optional [browser proxy](../../README.md#optional-browser-proxy) is independent of JanitorAI logins. Its local URL includes a secret. Keep it out of screenshots and bug reports.
+Lens does not add encryption to local files or databases. Use separate OS logins on shared computers. The optional [browser proxy](../guide/README.md#optional-browser-proxy) is independent of JanitorAI logins. Its local URL includes a secret. Keep it out of screenshots and bug reports.
 
 Draft attachments stay in memory until JanitorAI confirms the message or edit, or a provider accepts the request. Closing the tab discards unsent files. Imports into the **Reference Library** are saved immediately and shared across that account’s chats.
 

@@ -136,7 +136,7 @@ test('manual directional override, restore and narrow view preserve saved prose,
     await get('addTask').click();
     await get('entryText').fill('Ask Bob about the missing page.');
     await get('done').click();
-    await panel.locator('dialog').screenshot({path:resolve(__dirname,'../docs/memory-map.png')});
+    await panel.locator('dialog').screenshot({path:resolve(__dirname,'../docs/screenshots/memory-map.png')});
     await get('undo').click();
   }
   await panel.locator('.edge').getByText('trusts',{exact:true}).click();
