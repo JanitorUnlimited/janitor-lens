@@ -19,8 +19,16 @@ check_bundle() {
   grep -aqF 'app.janitorlens.client' "$binary"
   if grep -aqF '/demo.html' "$binary"; then echo 'Development page in public package'; exit 1; fi
   grep -Eq '^Exec=.*janitor-lens' "$tree"/usr/share/applications/*.desktop
-  cmp LICENSE "$(find "$tree/usr/lib" -name LICENSE.txt -path '*janitor-lens*' -print -quit)"
-  cmp THIRD_PARTY_NOTICES.txt "$(find "$tree/usr/lib" -name THIRD_PARTY_NOTICES.txt -print -quit)"
+  local notices
+  notices=$(find "$tree/usr/lib" -name THIRD_PARTY_NOTICES.txt -print -quit)
+  if [[ -z "$notices" ]]; then
+    echo "Missing Lens notices in $tree"
+    find "$tree/usr" -iname '*license*' -o -iname '*notices*'
+    exit 1
+  fi
+  echo "Checking Lens resources in ${notices%/*}"
+  cmp LICENSE "${notices%/*}/LICENSE.txt"
+  cmp THIRD_PARTY_NOTICES.txt "$notices"
 }
 launch() {
   local kind=$1 exe=$2
@@ -37,7 +45,8 @@ launch() {
   done
   kill -TERM -- "-$pid" 2>/dev/null || true
   wait "$pid" || true
-  if [[ $ready != true ]]; then tail -40 "$log"; exit 1; fi
+  if [[ $ready != true ]]; then echo "$kind failed to open a Lens window"; tail -40 "$log"; exit 1; fi
+  test -d "$profile/WebKitGTK"
   test ! -d "$XDG_DATA_HOME/app.janitorlens.desktop"
   echo "$kind opened a Lens window with WebKitGTK."
 }

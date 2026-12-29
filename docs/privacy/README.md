@@ -20,7 +20,9 @@ To disable background checks, open **Lens Settings → About Lens → Check for 
 
 ## What stays on your device
 
-Lens stores local story records, files and preferences under `%LOCALAPPDATA%` on Windows or `~/Library/Application Support/` on macOS, in `app.janitorlens.client/` for Lens or `app.janitorlens.desktop/` for Lens Dev. WebView2 on Windows and WebKit on macOS keep site data and sign-in sessions. The Windows browser profile is in the edition’s `WebView2` subfolder. Tabs in one edition share the login. Signing into the same JanitorAI account in both editions gives both access to that account’s online data.
+On Linux, both formats use `$XDG_DATA_HOME` (default `~/.local/share`). Under it, Lens stores its profile in `app.janitorlens.client/` and Lens Dev uses `app.janitorlens.desktop/`. Each has a separate `WebKitGTK/` directory for browser data. Moving an AppImage leaves the profile on the original computer. Save your edits and quit before switching package formats. Removing the executable or Debian package leaves the local profile intact.
+
+On Windows and macOS, Lens stores local story records, files and preferences under `%LOCALAPPDATA%` on Windows or `~/Library/Application Support/` on macOS, in `app.janitorlens.client/` for Lens or `app.janitorlens.desktop/` for Lens Dev. WebView2 on Windows and WebKit on macOS keep site data and sign-in sessions. The Windows browser profile is in the edition’s `WebView2` subfolder. Tabs in one edition share the login. Signing into the same JanitorAI account in both editions gives both access to that account’s online data.
 
 Lens does not add encryption to local files or databases. Use separate OS logins on shared computers. The optional [browser proxy](../../README.md#optional-browser-proxy) is independent of JanitorAI logins. Its local URL includes a secret. Keep it out of screenshots and bug reports.
 

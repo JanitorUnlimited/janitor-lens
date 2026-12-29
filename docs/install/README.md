@@ -2,6 +2,33 @@
 
 [По-русски](README.ru.md) · [Privacy and security](../privacy/README.md)
 
+## Linux x86-64
+
+Pick **one** package for your Intel or AMD computer from [Lens releases](https://github.com/JanitorUnlimited/janitor-lens/releases). The commands below use RC7 filenames. Compare `sha256sum filename` with the entry in `SHA256SUMS.txt` before installation. Stop if the hashes differ.
+
+### Debian package
+
+On Ubuntu or a compatible system with WebKitGTK 4.1, download the `.deb`. Run this command from the download directory.
+
+```sh
+sudo apt install ./Lens-0.6.2-rc.7-Linux-x86_64.deb
+```
+
+Launch **Janitor Lens** from the applications menu or run `janitor-lens`. Stable updates use the Polkit system dialog to authorize installation. If it is unavailable, quit Lens and install the new DEB manually with `apt`. To remove the application, run `sudo apt remove janitor-lens`.
+
+### AppImage
+
+Save the `.AppImage` in a writable folder such as `~/Applications`. Open a terminal there and run the following commands.
+
+```sh
+chmod +x Lens-0.6.2-rc.7-Linux-x86_64.AppImage
+./Lens-0.6.2-rc.7-Linux-x86_64.AppImage
+```
+
+If you see a FUSE error, append `--appimage-extract-and-run` to the launch command. See [AppImage’s FUSE guide](https://docs.appimage.org/user-guide/troubleshooting/fuse.html). For manual updates, quit Lens and replace the old file. Give the new file execute permission.
+
+Both formats use the same [local profile](../privacy/README.md). Quit Lens before switching formats. The app checks only for stable releases and keeps the installed package format. Use **Ctrl+,** for settings or **Ctrl+F** to search a chat. Sign in to JanitorAI and [connect a model](../../README.md#connect-a-model) on first use.
+
 ## Windows x64
 
 1. On the [Lens releases page](https://github.com/JanitorUnlimited/janitor-lens/releases), open **Assets** and download the file ending in `-Windows-x86_64-setup.exe`. Use the x64 build on an Intel or AMD PC.
@@ -13,7 +40,7 @@ For preview upgrades, save pending edits, quit Lens and run the new installer in
 
 ## macOS
 
-Lens RC6 uses a local macOS signature. It has no Apple Developer ID signature or Apple notarization. **Install only a build whose source you trust.** Lens runs the JanitorAI website and can read chat content and proxy settings.
+Lens RC7 uses a local macOS signature. It has no Apple Developer ID signature or Apple notarization. **Install only a build whose source you trust.** Lens runs the JanitorAI website and can read chat content and proxy settings.
 
 ### Choose your download
 

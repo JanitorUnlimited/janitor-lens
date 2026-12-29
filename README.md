@@ -2,9 +2,9 @@
 
 Lens is an unofficial Tauri 2 desktop app that adds tabs, attachments, illustration tools, scene tracking, Dynamic Memory, per-chat context controls and an OpenAI-compatible model picker to the JanitorAI website.
 
-[Install on Windows or Mac](docs/install/README.md) · [Установка на Windows и Mac](docs/install/README.ru.md) · [Privacy and security](docs/privacy/README.md) · [Данные и приватность](docs/privacy/README.ru.md)
+[Install Lens](docs/install/README.md) · [Установка Lens](docs/install/README.ru.md) · [Privacy and security](docs/privacy/README.md) · [Данные и приватность](docs/privacy/README.ru.md)
 
-RC6 adds a Windows x64 installer alongside the two macOS builds. Lens uses Microsoft Edge WebView2 on Windows and WKWebView on macOS. Linux and native Windows ARM builds are still pending.
+RC7 supports Linux x86-64, Windows x64 and macOS on Apple silicon or Intel. Lens uses WebKitGTK on Linux, Microsoft Edge WebView2 on Windows and WKWebView on macOS.
 
 ## Privacy and security
 
@@ -19,9 +19,22 @@ Lens keeps its own chat files and story database locally. JanitorAI hosts the co
 | Lens | Everyday use, fresh local profile | `app.janitorlens.client` | `127.0.0.1:8766` |
 | Lens Dev | Testing, existing RC2 data | `app.janitorlens.desktop` | `127.0.0.1:8765` |
 
-Both apps can run together. Lens Dev has a purple code icon and a **DEV** marker on the sidebar switch. It retains the former Janitor Lens identity. The two apps have separate data folders, preferences, local proxy tokens and browser profiles. On Windows each app keeps its WebView2 profile in its own local data folder. The public build requests a persistent named WebKit profile on macOS 14 and later. On older systems WebKit uses the app’s default store. Older versions of macOS have not been tested.
+Both apps can run together. Lens Dev has a purple code icon and a **DEV** marker on the sidebar switch. It retains the former Janitor Lens identity. The two apps have separate data folders, preferences, local proxy tokens and browser profiles. On Linux the editions use different XDG data directories and WebKitGTK profiles. On Windows each app keeps its WebView2 profile in its own local data folder. The public build requests a persistent named WebKit profile on macOS 14 and later. On older systems WebKit uses the app’s default store. Older versions of macOS have not been tested.
 
 Use separate JanitorAI accounts for personal and test chats. Signing into the same JanitorAI account in both apps gives both access to the data on that account, including its chats, summaries and provider profiles. Lens does not copy local data between editions.
+
+## Build from source on Linux
+
+On x86-64 Linux, install the stable Rust toolchain and Node.js 22 or newer with npm. For the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) on Ubuntu 22.04, use the commands below. On Ubuntu 24.04 use `libfuse2t64` in place of `libfuse2`.
+
+```sh
+sudo apt update
+sudo apt install build-essential curl pkg-config libssl-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev xdg-utils patchelf libfuse2
+npm ci
+npm run build:linux
+```
+
+The public command writes a Debian package and an AppImage to `dist/`. The first build downloads the AppImage packaging tools. Use `npm run build:linux:dev` for Lens Dev. The desktop entries and package names are **Janitor Lens** (`janitor-lens`) and **Janitor Lens Dev** (`janitor-lens-dev`). Choose one format per edition. See the [installation guide](docs/install/README.md) for launch and update details.
 
 ## Build from source on Windows
 
@@ -36,7 +49,7 @@ Run the `Lens-…-Windows-x86_64-setup.exe` package from `dist`. The installer t
 
 ## Build from source on macOS
 
-Install Node.js 20 or newer with npm, current stable Rust with Cargo and the Xcode Command Line Tools. RC6 was built with Rust 1.101.0. To create the public app for your Mac, run these commands from the project root.
+Install Node.js 20 or newer with npm, current stable Rust with Cargo and the Xcode Command Line Tools. RC7 was built with Rust 1.101.0. To create the public app for your Mac, run these commands from the project root.
 
 ```sh
 npm ci
@@ -56,7 +69,7 @@ Sign in to JanitorAI. If you already have a **Proxy** profile, select it in a ch
 
 Open **Lens Settings → About Lens → Check for updates in Lens tools**. The public app checks GitHub Releases automatically at most once a day. You can turn off **Check GitHub automatically** or request a check at any time. The app makes a separate HTTPS request to GitHub without JanitorAI cookies, API keys, chats, or local profile identifiers. GitHub still receives ordinary network information such as your IP address.
 
-When a release is available, the sidebar shows a shortcut to the version and release notes. Save drafts and edits, then choose **Update… → Update & restart**. Lens checks the signature and signed version before replacing its macOS bundle or launching the Windows installer. The operation leaves your local profile in place.
+When a release is available, the sidebar shows a shortcut to the version and release notes. Save drafts and edits, then choose **Update… → Update & restart**. Lens checks the signature and signed version before replacing its macOS bundle or Linux AppImage, launching the Windows installer or requesting authorization for the Debian package. The operation leaves your local profile in place.
 
 RC3 and older versions require a manual upgrade to RC4 or later. **Lens Dev** always updates manually. The stable channel requires an anonymously accessible latest release with a signed package for the current architecture. A private repository, a draft or a prerelease alone cannot deliver public updates. See the [release guide](docs/releasing/README.md) for local signing and verification.
 
@@ -75,7 +88,7 @@ Lens follows the language of the JanitorAI page. Russian and English are include
 
 ## Settings and tabs
 
-Click the **Lens Settings** sliders icon in the chat header, open **Lens Settings** from the sidebar or profile menu, or press **⌘,** on Mac or **Ctrl+,** on Windows. Choose a category on the left. In a narrow window, use the category menu at the top.
+Click the **Lens Settings** sliders icon in the chat header, open **Lens Settings** from the sidebar or profile menu, or press **⌘,** on Mac or **Ctrl+,** on Windows or Linux. Choose a category on the left. In a narrow window, use the category menu at the top.
 
 | Category | What you can change |
 |---|---|
@@ -100,13 +113,13 @@ Disabling a feature hides its controls and stops its additions to future request
 
 Click the split-pane icon in the upper left or press **⌘⇧S** or **Ctrl+Shift+S** to show or hide the native sidebar. It starts hidden. Lens remembers your choice at regular window widths. In narrow windows, the sidebar closes automatically when you select a chat.
 
-In the sidebar, select a tab by title or click **×** to close any tab, even an inactive one. You can also choose **New Tab** or open **Lens Settings**. To open a conversation in a new tab, click **Continue** or use ⌘-click on macOS or Ctrl-click on Windows on a chat link. Lens remembers the main window size and fits it to the available screen space on launch.
+In the sidebar, select a tab by title or click **×** to close any tab, even an inactive one. You can also choose **New Tab** or open **Lens Settings**. To open a conversation in a new tab, click **Continue** or hold ⌘ on macOS or Ctrl on Windows and Linux while clicking a chat link. Lens remembers the main window size and fits it to the available screen space on launch.
 
 The back and forward arrows follow the active tab’s history. In a newly opened conversation with no previous page, the back arrow uses JanitorAI’s own **Back** action.
 
 Lens restores up to 16 tabs and the selected tab after identifying the current account. It keeps safe JanitorAI paths in the account’s `tabs.json` file. It drops query strings and fragments and substitutes the home page for unsupported routes. Tabs share one sign-in. Drafts live in memory only. Closing or reloading a tab or quitting the app can discard a draft.
 
-| Action | macOS | Windows |
+| Action | macOS | Windows and Linux |
 | --- | --- | --- |
 | Show or hide the sidebar | ⌘⇧S | Ctrl+Shift+S |
 | Go back or forward in the active tab | ⌘[ or ⌘] | Alt+← or Alt+→ |
@@ -395,7 +408,7 @@ In a chat, choose a model with image input in **Lens Settings → Models**. Past
 
 Lens keeps draft attachments in memory while you compose. The Lens Dev demo supports images. The thumbnail appears above your text. Clearing the clipboard has no effect. Removing a thumbnail discards that attachment. Unsent files do not survive a reload, closing their tab or quitting Lens.
 
-Lens saves a file on disk when JanitorAI confirms a new message or a saved edit containing it, or when a provider accepts a request that includes it. If JanitorAI saves the message but generation fails, the file stays available for retries. JanitorAI stores a marker such as `{{image:UUID}}` or `{{file:UUID}}` in the message. Lens looks up the file again when that message appears in a model request. The macOS data folders are `~/Library/Application Support/app.janitorlens.client/` for Lens and `~/Library/Application Support/app.janitorlens.desktop/` for Lens Dev. On Windows, look under `%LOCALAPPDATA%` for folders with the same identifiers. A linked workspace keeps its original files in `images/`. New workspaces use `accounts/<local ID>/images/`. Keep `accounts.json` with the data it identifies.
+Lens saves a file on disk when JanitorAI confirms a new message or a saved edit containing it, or when a provider accepts a request that includes it. If JanitorAI saves the message but generation fails, the file stays available for retries. JanitorAI stores a marker such as `{{image:UUID}}` or `{{file:UUID}}` in the message. Lens looks up the file again when that message appears in a model request. The macOS data folders are `~/Library/Application Support/app.janitorlens.client/` for Lens and `~/Library/Application Support/app.janitorlens.desktop/` for Lens Dev. The same identifiers name the data folders under `%LOCALAPPDATA%` on Windows and `$XDG_DATA_HOME` (default `~/.local/share`) on Linux. A linked workspace keeps its original files in `images/`. New workspaces use `accounts/<local ID>/images/`. Keep `accounts.json` with the data it identifies.
 
 Lens uses separate directories and scoped browser storage keys for each account. This is application-level separation. Anyone with access to the same computer user’s files may be able to read local data. Use separate OS logins on a shared machine. There is no Lens cloud or device sync. The public app can request release metadata and signed update files from GitHub. JanitorAI still handles sign-in, its own proxy profiles, messages and saved summaries. Selected providers still receive the request content needed for the features you use.
 
@@ -434,11 +447,11 @@ Use the URL copied from the intended edition. The public app listens on `127.0.0
 ## Development
 
 - Quit Lens Dev to free port 8765, then run `npm run dev`. Lens can stay open. Use WebKit’s **Inspect Element** in debug builds to examine page integration.
-- Install the default test browser with `npx playwright install webkit` on macOS or `npx playwright install chromium --only-shell` on Windows. Run `npm test` for Rust and offline browser tests, or `npm run test:ui` for browser tests only. Set `LENS_TEST_BROWSER` to `chromium` or `webkit` to explicitly select the test engine. To test the native public build in temporary directories, run `node scripts/run.cjs cargo test --manifest-path src-tauri/Cargo.toml --features public-build --locked`.
+- Install the default test browser with `npx playwright install webkit` on macOS, `npx playwright install --with-deps webkit` on Linux or `npx playwright install chromium --only-shell` on Windows. Run `npm test` for Rust and offline browser tests, or `npm run test:ui` for browser tests only. Set `LENS_TEST_BROWSER` to `chromium` or `webkit` to explicitly select the test engine. To test the native public build in temporary directories, run `node scripts/run.cjs cargo test --manifest-path src-tauri/Cargo.toml --features public-build --locked`.
 - Native code lives in `src-tauri/src/`, page scripts in `src-tauri/scripts/`, and local tool pages in `ui/`. Changes to JanitorAI’s page structure, `fetch` calls or message editor may require updates.
 
 ## License
 
 Copyright © 2026 Lens contributors. Lens is free software under the [GNU General Public License version 3 only](LICENSE) (`GPL-3.0-only`), distributed without warranty. The license covers the application. Users retain their rights in their own content. JanitorAI and third-party services have their own terms.
 
-Each release includes the corresponding source and build scripts. See [third-party notices](THIRD_PARTY_NOTICES.txt) for component licenses and links to the exact dependency sources. Both documents are in the Windows installation folder or under `Contents/Resources/` on macOS.
+Each release includes the corresponding source and build scripts. See [third-party notices](THIRD_PARTY_NOTICES.txt) for component licenses and links to the exact dependency sources. Both documents are in the Windows installation folder, under `Contents/Resources/` on macOS or in the app resources under `usr/lib/` on Linux. See the companion `.AppImage.txt` file for notices about libraries bundled from Ubuntu.

@@ -6,6 +6,7 @@ const os = require('node:os');
 const {execFileSync} = require('node:child_process');
 const {prepareUpdates,takeSigningCredentials} = require('../scripts/release-assets.cjs');
 
+const linux = require('../scripts/linux-targets.cjs');
 const windows = require('../scripts/windows-target.cjs');
 const version = '1.2.3-rc.5';
 const fakeConfig = pubkey => ({
@@ -79,7 +80,30 @@ test('Windows release requires an NSIS installer with the reviewed architecture 
   assert.throws(()=>windows.installerInfo(Buffer.alloc(1),version,commit));
 });
 
-test('signed tarball contains only Lens.app and latest.json targets the correct architecture',
+function appImage() {
+  const bytes=Buffer.alloc(128);
+  bytes.set([127,69,76,70,2,1]);
+  bytes.set([65,73,2],8);
+  bytes.writeUInt16LE(62,18);
+  return bytes;
+}
+const deb=Buffer.from('!<arch>\ndebian-binary control.tar.xz data.tar.xz');
+
+test('Linux receipts bind the format and reject foreign ELF architectures',()=>{
+  const commit='3'.repeat(40);
+  const image=appImage();
+  for (const [ext,bytes] of [['AppImage',image],['deb',deb]]) {
+    const record=linux.packageInfo(bytes,version,commit,ext);
+    assert.equal(record.format,ext);
+    assert.equal(record.target,'x86_64-unknown-linux-gnu');
+    assert.throws(()=>linux.packageInfo(bytes,version,commit,ext==='deb'?'AppImage':'deb'));
+  }
+  image.writeUInt16LE(183,18);
+  assert.throws(()=>linux.packageInfo(image,version,commit,'AppImage'));
+  assert.throws(()=>linux.packageInfo(deb,version,commit,'rpm'));
+});
+
+test('signed desktop releases bind all five formats to the same build',
   {skip:process.platform !== 'darwin'}, t=>{
     const {dir,key,env} = fixture(t);
     const bundle = path.join(dir,'Lens.app');
@@ -101,12 +125,18 @@ test('signed tarball contains only Lens.app and latest.json targets the correct 
     const exe=fixtureNSIS();
     fs.writeFileSync(fileName,exe);
     fs.writeFileSync(fileName+'.json',JSON.stringify(windows.installerInfo(exe,version,commit)));
+    const linuxPackages=[['AppImage',appImage()],['deb',deb]];
+    for (const [ext,bytes] of linuxPackages) {
+      const file=path.join(dist,linux.name('Lens',version,ext));
+      fs.writeFileSync(file,bytes);
+      fs.writeFileSync(file+'.json',JSON.stringify(linux.packageInfo(bytes,version,commit,ext)));
+    }
     create()(bundles,dist,commit);
     for (const [arch,target] of [['arm64','darwin-aarch64'],['x86_64','darwin-x86_64']]) {
       const manifest = JSON.parse(fs.readFileSync(path.join(dist,'latest.json')));
       assert.equal(manifest.version,version);
       assert.equal(manifest.notes,'Test notes');
-      assert.deepEqual(Object.keys(manifest.platforms),['darwin-aarch64','darwin-x86_64','windows-x86_64']);
+      assert.deepEqual(Object.keys(manifest.platforms),['darwin-aarch64','darwin-x86_64','windows-x86_64','linux-x86_64-appimage','linux-x86_64-deb']);
       const name = 'Lens-' + version + '-macOS-' + arch + '.app.tar.gz';
       const file = path.join(dist,name);
       const published = manifest.platforms[target];
@@ -117,6 +147,18 @@ test('signed tarball contains only Lens.app and latest.json targets the correct 
       assert.deepEqual(entries,['Lens.app/','Lens.app/Contents/','Lens.app/Contents/MacOS/','Lens.app/Contents/MacOS/lens']);
     }
     const stale = fs.readFileSync(path.join(dist,'latest.json'),'utf8');
+    for (const [ext,bytes] of linuxPackages) {
+      const file=path.join(dist,linux.name('Lens',version,ext));
+      const entry=JSON.parse(stale).platforms['linux-x86_64-'+ext.toLowerCase()];
+      assert.equal(entry.url,'https://github.com/example/project/releases/download/v'+version+'/'+path.basename(file));
+      assert.equal(entry.signature,fs.readFileSync(file+'.sig','utf8').trim());
+      assert.deepEqual(fs.readFileSync(file),bytes);
+      if (ext==='AppImage') assert.ok(fs.statSync(file).mode & 0o100);
+      fs.appendFileSync(file,'modified');
+      assert.throws(()=>create()(bundles,dist,commit),/does not match/);
+      assert.equal(fs.readFileSync(path.join(dist,'latest.json'),'utf8'),stale);
+      fs.writeFileSync(file,bytes);
+    }
     const win=JSON.parse(stale).platforms['windows-x86_64'];
     assert.equal(win.url,'https://github.com/example/project/releases/download/v'+version+'/'+setup);
     assert.equal(win.signature,fs.readFileSync(fileName+'.sig','utf8').trim());

@@ -16,9 +16,10 @@
     "build:public": "node scripts/package-macos.cjs public",
     "verify:update": "node scripts/run.cjs cargo test --locked --manifest-path src-tauri/Cargo.toml --features public-build install_packaged_update_in_tempdir -- --ignored",
     "build:mac": "node scripts/package-macos.cjs public --target aarch64-apple-darwin && node scripts/package-macos.cjs public --target x86_64-apple-darwin",
+    "verify:linux": "node scripts/run.cjs cargo test --locked --manifest-path src-tauri/Cargo.toml --features public-build verify_packaged_linux_updates -- --ignored",
     "verify:windows": "node scripts/run.cjs cargo test --locked --manifest-path src-tauri/Cargo.toml --features public-build verify_packaged_windows_update -- --ignored",
     "release:desktop": "npm run build:mac && npm run sign:desktop",
-    "sign:desktop": "node scripts/sign-desktop.cjs && npm run verify:update && npm run verify:windows",
+    "sign:desktop": "node scripts/sign-desktop.cjs && npm run verify:update && npm run verify:windows && npm run verify:linux",
     "build:both": "npm run build:dev && npm run build:public",
     "test": "node scripts/run.cjs cargo test --manifest-path src-tauri/Cargo.toml && npm run test:ui",
     "test:ui": "node --test tests/*.cjs"

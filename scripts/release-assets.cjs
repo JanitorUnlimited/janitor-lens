@@ -6,6 +6,7 @@ const path = require('node:path');
 
 const root = fs.realpathSync(path.resolve(__dirname, '..'));
 const {targets} = require('./macos-targets.cjs');
+const linux = require('./linux-targets.cjs');
 const windows = require('./windows-target.cjs');
 const versions = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 
@@ -82,11 +83,19 @@ function prepareUpdates(config, version, env = process.env) {
       }
       // Copy the verified bytes into staging before signing. Never sign a
       // stale installer from another commit, version or target.
-      const setup = windows.setupName(config.productName,version);
-      const installer = fs.readFileSync(path.join(dist,setup));
-      const info = JSON.parse(fs.readFileSync(path.join(dist,setup+'.json'),'utf8'));
-      assert.deepEqual(info,windows.installerInfo(installer,version,commit),'Windows artifact does not match the release');
-      fs.writeFileSync(path.join(staging,setup),installer);
+      const downloads = [{
+        name: windows.setupName(config.productName,version),updater:windows.updater,inspect:windows.installerInfo
+      },...linux.targets.map(({ext,updater})=>({
+        name:linux.name(config.productName,version,ext),updater,
+        inspect:(bytes,version,commit)=>linux.packageInfo(bytes,version,commit,ext)
+      }))];
+      for (const {name,inspect} of downloads) {
+        const file=path.join(dist,name);
+        const bytes=fs.readFileSync(file);
+        const receipt=JSON.parse(fs.readFileSync(file+'.json','utf8'));
+        assert.deepEqual(receipt,inspect(bytes,version,commit),name+' does not match the release');
+        fs.writeFileSync(path.join(staging,name),bytes,{mode:name.endsWith('.AppImage') ? 0o755 : 0o644});
+      }
       for (const {arch,updater} of targets) {
         const bundle = bundles.find(item=>item.arch === arch)?.bundle;
         assert.ok(bundle && path.basename(bundle)==='Lens.app','Missing Lens bundle for '+arch);
@@ -96,7 +105,7 @@ function prepareUpdates(config, version, env = process.env) {
           '-czf', archive, '-C', path.dirname(bundle), 'Lens.app'], {env:{...env, COPYFILE_DISABLE:'1'}});
         sign(name,updater);
       }
-      sign(setup,windows.updater);
+      for (const {name,updater} of downloads) sign(name,updater);
       const manifest = {version, notes, pub_date:new Date().toISOString(), platforms};
       for (const file of fs.readdirSync(staging)) {
         fs.renameSync(path.join(staging,file),path.join(dist,file));
