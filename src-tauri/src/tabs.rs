@@ -78,6 +78,8 @@ pub struct Tabs {
     pages: Vec<Page>,
     active: usize,
     pub drawer_open: bool,
+    #[cfg(target_os = "linux")]
+    pub content_size: Option<tauri::LogicalSize<f64>>,
 }
 
 #[derive(Default)]

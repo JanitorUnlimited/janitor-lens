@@ -49,7 +49,46 @@ impl Layout {
 }
 
 fn size(window: &Window) -> tauri::Result<LogicalSize<f64>> {
+    #[cfg(target_os = "linux")]
+    if let Some(content) = window.state::<Session>().edit(|s| s.content_size) {
+        return Ok(content);
+    }
     Ok(window.inner_size()?.to_logical(window.scale_factor()?))
+}
+
+// On GTK inner_size includes the menu bar and sometimes Wayland decorations.
+// Both views share one GtkFixed. Use its allocation so the composer and the
+// bottom of the sidebar stay on screen, even when the menu height changes.
+#[cfg(target_os = "linux")]
+fn observe_content_size(panel: &Webview) -> tauri::Result<()> {
+    use gtk::prelude::WidgetExt;
+    let window = panel.window();
+    panel.with_webview(move |platform| {
+        let Some(container) = platform.inner().parent() else {
+            return;
+        };
+        let update = move |allocation: &gtk::Allocation| {
+            if allocation.width() <= 1 || allocation.height() <= 1 {
+                return; // GTK uses 1x1 before the first layout.
+            }
+            let room = LogicalSize::new(
+                f64::from(allocation.width()),
+                f64::from(allocation.height()),
+            );
+            let previous = window
+                .state::<Session>()
+                .edit(|s| s.content_size.replace(room));
+            if previous != Some(room) {
+                let window = window.clone();
+                // Schedule child bounds outside the container's allocation pass.
+                gtk::glib::idle_add_local_once(move || {
+                    let _ = resize(&window);
+                });
+            }
+        };
+        update(&container.allocation());
+        container.connect_size_allocate(move |_, allocation| update(allocation));
+    })
 }
 
 fn layout(window: &Window, width: f64) -> Layout {
@@ -75,6 +114,8 @@ pub fn create(window: &Window) -> tauri::Result<()> {
         LogicalPosition::new(0., 0.),
         LogicalSize::new(WIDTH, size(window)?.height),
     )?;
+    #[cfg(target_os = "linux")]
+    observe_content_size(&view)?;
     view.hide()
 }
 

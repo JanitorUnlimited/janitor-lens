@@ -1,0 +1,18 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "Janitor Lens Dev",
+  "mainBinaryName": "janitor-lens-dev",
+  "bundle": {
+    "targets": ["deb", "appimage"],
+    "category": "SocialNetworking",
+    "shortDescription": "Unofficial desktop companion for JanitorAI",
+    "homepage": "https://github.com/JanitorUnlimited/janitor-lens",
+    "linux": {
+      "deb": {
+        "section": "net",
+        "depends": ["libwebkit2gtk-4.1-0", "libgtk-3-0", "xdg-utils", "libxdo3"],
+        "recommends": ["pkexec | policykit-1"]
+      }
+    }
+  }
+}

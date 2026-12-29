@@ -1,0 +1,88 @@
+name: Build Lens for Linux
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [build/linux]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-linux-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux x64 · ${{ matrix.stage }}
+    strategy:
+      fail-fast: false
+      matrix:
+        stage: [test, package]
+    runs-on: ${{ matrix.stage == 'package' && 'ubuntu-22.04' || 'ubuntu-24.04' }}
+    timeout-minutes: 45
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install locked dependencies
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          fuse=libfuse2
+          if [[ -f /etc/os-release ]] && grep -q 'VERSION_ID="24.04"' /etc/os-release; then fuse=libfuse2t64; fi
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev libxdo-dev libssl-dev librsvg2-dev patchelf "$fuse" xdg-utils xvfb xauth xdotool dbus-x11 file
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          cargo fetch --locked --manifest-path src-tauri/Cargo.toml --target aarch64-apple-darwin --target x86_64-apple-darwin --target x86_64-pc-windows-msvc --target x86_64-unknown-linux-gnu
+          npm ci
+      - name: Check licenses
+        run: npm run notices:check
+      - name: Restore compiled dependencies
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: src-tauri/target
+          key: linux64-v1-${{ matrix.stage }}-${{ hashFiles('src-tauri/Cargo.lock', 'src-tauri/Cargo.toml') }}
+          restore-keys: linux64-v1-${{ matrix.stage }}-
+      - name: Test both editions
+        if: matrix.stage == 'test'
+        shell: bash
+        run: |
+          xvfb-run -a dbus-run-session -- cargo test --locked --manifest-path src-tauri/Cargo.toml --features public-build
+          xvfb-run -a dbus-run-session -- cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - name: Package Debian and AppImage
+        if: matrix.stage == 'package'
+        run: npm run build:linux
+      - name: Cache compiled dependencies for this lockfile
+        if: ${{ !cancelled() && steps.cache.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: src-tauri/target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - name: Test the UI in WebKit
+        if: matrix.stage == 'test'
+        shell: bash
+        run: |
+          npx playwright install --with-deps webkit
+          npm run test:ui
+      - name: Check installation, first launch and upgrade on a clean machine
+        if: matrix.stage == 'package'
+        run: xvfb-run -a dbus-run-session -- bash scripts/smoke-linux.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.stage == 'package'
+        with:
+          name: Lens-Linux-x86_64-${{ github.sha }}
+          path: |
+            dist/Lens-*-Linux-x86_64.*
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

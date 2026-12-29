@@ -41,7 +41,7 @@ jobs:
           test "$(uname -m)" = "${{ matrix.arch }}"
           rustup toolchain install stable --profile minimal --no-self-update
           rustup default stable
-          cargo fetch --locked --manifest-path src-tauri/Cargo.toml --target aarch64-apple-darwin --target x86_64-apple-darwin --target x86_64-pc-windows-msvc
+          cargo fetch --locked --manifest-path src-tauri/Cargo.toml --target aarch64-apple-darwin --target x86_64-apple-darwin --target x86_64-pc-windows-msvc --target x86_64-unknown-linux-gnu
           npm ci
       - name: Check bundled licenses
         run: npm run notices:check

@@ -11,6 +11,8 @@ use std::{
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_updater::{Update, Updater, UpdaterExt};
 
+#[cfg(any(test, target_os = "linux"))]
+mod linux;
 mod package;
 use package::Package;
 
@@ -311,11 +313,7 @@ async fn fetch(
 }
 
 async fn latest(app: &AppHandle) -> Result<Check, ()> {
-    let package = Package::current().ok_or(())?;
-    let exe = std::env::current_exe().map_err(|_| ())?;
-    if !package.is_installed(&exe) {
-        return Err(());
-    }
+    let (package, exe) = Package::installation(app).ok_or(())?;
     let endpoint = app.config().plugins.0.get("updater").ok_or(())?["endpoints"][0]
         .as_str()
         .ok_or(())?;
@@ -381,7 +379,14 @@ pub async fn install_update(app: AppHandle, version: String) -> Result<(), &'sta
         // handoff exits this process immediately and NSIS performs the restart.
         #[cfg(windows)]
         app.state::<crate::window_size::Workspace>().flush();
-        if tauri::async_runtime::spawn_blocking(move || update.install(bytes))
+        #[cfg(target_os = "linux")]
+        let install = {
+            let handle = app.clone();
+            move || linux::install(&handle, update, bytes)
+        };
+        #[cfg(not(target_os = "linux"))]
+        let install = move || update.install(bytes);
+        if tauri::async_runtime::spawn_blocking(install)
             .await
             .is_ok_and(|result| result.is_ok())
         {

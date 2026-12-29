@@ -62,9 +62,16 @@ impl Edition {
     // Check before initializing any windows, stores, or network listeners.
     pub fn verify(self, config: &tauri::Config) {
         assert_eq!(config.identifier, self.identifier, "Wrong Lens bundle ID");
+        // Package names on Linux are derived from productName. Keep the
+        // Janitor prefix there without changing Lens window titles or IDs.
+        let product = if cfg!(target_os = "linux") {
+            format!("Janitor {}", self.name)
+        } else {
+            self.name.to_owned()
+        };
         assert_eq!(
             config.product_name.as_deref(),
-            Some(self.name),
+            Some(product.as_str()),
             "Wrong Lens edition"
         );
     }
@@ -91,7 +98,14 @@ pub struct WebProfile {
 impl WebProfile {
     pub fn resolve(directory: PathBuf) -> std::io::Result<Self> {
         if cfg!(any(target_os = "linux", target_os = "windows")) {
-            Self::in_directory(CURRENT, directory, cfg!(windows))
+            let profile = Self::in_directory(CURRENT, directory, cfg!(windows))?;
+            #[cfg(target_os = "linux")]
+            if let Some(path) = &profile.directory {
+                // Wry stores persistent WebKit cookies on disk. Create both
+                // the workspace and its web data privately before first use.
+                create_private_directory(path)?;
+            }
+            Ok(profile)
         } else {
             Ok(Self {
                 directory: None,
@@ -106,7 +120,7 @@ impl WebProfile {
             directory: Some(if webview2 {
                 directory.join("WebView2")
             } else {
-                directory
+                directory.join("WebKitGTK")
             }),
             identifier: if webview2 { edition.profile } else { None },
         })
@@ -142,6 +156,15 @@ impl WebProfile {
     }
 }
 
+#[cfg(any(target_os = "linux", all(test, unix)))]
+fn create_private_directory(path: &std::path::Path) -> std::io::Result<()> {
+    use std::os::unix::fs::DirBuilderExt;
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(path)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -160,6 +183,9 @@ mod tests {
             if named {
                 assert_eq!(first.directory, Some(dev.join("WebView2")));
                 assert_eq!(second.directory, Some(public.join("WebView2")));
+            } else {
+                assert_eq!(first.directory, Some(dev.join("WebKitGTK")));
+                assert_eq!(second.directory, Some(public.join("WebKitGTK")));
             }
             assert!(first.identifier.is_none());
             assert_eq!(second.identifier.is_some(), named);
@@ -167,6 +193,25 @@ mod tests {
             assert!(WebProfile::in_directory(PUBLIC, dev.clone(), named).is_err());
         }
         assert!(WebProfile::in_directory(PUBLIC, PUBLIC.identifier.into(), true).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn linux_profiles_keep_web_data_private_and_separate_from_chat_storage() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join(PUBLIC.identifier);
+        let profile = WebProfile::in_directory(PUBLIC, dir.clone(), false).unwrap();
+        let browser = profile.directory.unwrap();
+        create_private_directory(&browser).unwrap();
+        for path in [&dir, &browser] {
+            assert_eq!(fs::metadata(path).unwrap().permissions().mode() & 0o077, 0);
+        }
+        fs::write(browser.join("cookies"), "fixture").unwrap();
+        create_private_directory(&browser).unwrap();
+        assert!(!dir.join("cookies").exists());
+        assert!(!tmp.path().join(DEV.identifier).exists());
+        assert_eq!(fs::read(browser.join("cookies")).unwrap(), b"fixture");
     }
 
     #[test]

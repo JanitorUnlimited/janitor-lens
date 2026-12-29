@@ -101,9 +101,40 @@ pub fn navigate(view: &Webview, forward: bool) -> tauri::Result<()> {
     })
 }
 
-// Newer WebKitGTK versions expose the active document's Navigation API.
-// Older engines only expose the history's total length.
-#[cfg(any(test, not(any(target_os = "macos", windows))))]
+// Only the native list can distinguish a new chat from a page reached via a
+// redirect, or a back navigation with no preceding entry but a forward entry.
+#[cfg(target_os = "linux")]
+pub async fn availability(view: &Webview) -> (bool, bool) {
+    use webkit2gtk::WebViewExt;
+    let (send, receive) = tokio::sync::oneshot::channel();
+    let dispatched = view.with_webview(move |platform| {
+        let web = platform.inner();
+        let _ = send.send((web.can_go_back(), web.can_go_forward()));
+    });
+    if dispatched.is_err() {
+        return (false, false);
+    }
+    receive.await.unwrap_or_default()
+}
+
+#[cfg(target_os = "linux")]
+pub fn navigate(view: &Webview, forward: bool) -> tauri::Result<()> {
+    use webkit2gtk::WebViewExt;
+    let page = view.clone();
+    view.with_webview(move |platform| {
+        let web = platform.inner();
+        if forward {
+            web.go_forward();
+        } else if web.can_go_back() {
+            web.go_back();
+        } else {
+            let _ = page.eval("window.dispatchEvent(new Event('lens-chat-back'))");
+        }
+    })
+}
+
+// Fallback for platforms without a native history integration.
+#[cfg(any(test, not(any(target_os = "macos", target_os = "linux", windows))))]
 fn web_flags(raw: &str) -> (bool, bool) {
     let Ok((back, forward, length)) =
         serde_json::from_str::<(Option<bool>, Option<bool>, u32)>(raw)
@@ -113,7 +144,7 @@ fn web_flags(raw: &str) -> (bool, bool) {
     (back.unwrap_or(length > 1), forward.unwrap_or(length > 1))
 }
 
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 pub async fn availability(view: &Webview) -> (bool, bool) {
     let (send, mut receive) = tokio::sync::mpsc::channel(1);
     let dispatched = view.eval_with_callback(
@@ -125,7 +156,7 @@ pub async fn availability(view: &Webview) -> (bool, bool) {
     if dispatched.is_err() {
         return (false, false);
     }
-    // WebKitGTK can discard a callback during a navigation.
+    // The webview can discard a callback during a navigation.
     tokio::time::timeout(std::time::Duration::from_secs(1), receive.recv())
         .await
         .ok()
@@ -133,7 +164,7 @@ pub async fn availability(view: &Webview) -> (bool, bool) {
         .unwrap_or_default()
 }
 
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 pub fn navigate(view: &Webview, forward: bool) -> tauri::Result<()> {
     view.eval(if forward {
         "window.history.forward()"

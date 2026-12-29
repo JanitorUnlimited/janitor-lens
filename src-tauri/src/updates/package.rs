@@ -1,6 +1,6 @@
 //! Only offer an installer for an explicitly supported target and bundle layout.
 //! Never let an unpackaged executable replace its enclosing directory.
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use tauri::utils::{config::BundleType, platform::bundle_type};
 
 #[derive(Clone, Copy)]
@@ -8,16 +8,38 @@ pub(super) enum Package {
     AppleSilicon,
     Intel,
     WindowsX64,
+    LinuxAppImage,
+    LinuxDeb,
 }
 
 impl Package {
-    pub(super) fn current() -> Option<Self> {
-        match (std::env::consts::OS, std::env::consts::ARCH) {
-            ("macos", "aarch64") => Some(Self::AppleSilicon),
-            ("macos", "x86_64") => Some(Self::Intel),
-            ("windows", "x86_64") => Some(Self::WindowsX64),
-            _ => None,
+    pub(super) fn installation(_app: &tauri::AppHandle) -> Option<(Self, PathBuf)> {
+        let exe = std::env::current_exe().ok()?;
+        let kind = match (std::env::consts::OS, std::env::consts::ARCH) {
+            ("macos", "aarch64") => Self::AppleSilicon,
+            ("macos", "x86_64") => Self::Intel,
+            ("windows", "x86_64") => Self::WindowsX64,
+            ("linux", "x86_64") => match bundle_type()? {
+                BundleType::AppImage => Self::LinuxAppImage,
+                BundleType::Deb => Self::LinuxDeb,
+                _ => return None,
+            },
+            _ => return None,
+        };
+        #[cfg(target_os = "linux")]
+        {
+            use tauri::Manager;
+            let env = _app.env();
+            super::linux::destination(
+                kind,
+                &exe,
+                env.appdir.as_deref().map(Path::new),
+                env.appimage.as_deref().map(Path::new),
+            )
+            .map(|path| (kind, path))
         }
+        #[cfg(not(target_os = "linux"))]
+        kind.is_installed(&exe).then_some((kind, exe))
     }
 
     pub(super) fn target(self) -> &'static str {
@@ -25,6 +47,8 @@ impl Package {
             Self::AppleSilicon => "darwin-aarch64",
             Self::Intel => "darwin-x86_64",
             Self::WindowsX64 => "windows-x86_64",
+            Self::LinuxAppImage => "linux-x86_64-appimage",
+            Self::LinuxDeb => "linux-x86_64-deb",
         }
     }
 
@@ -33,10 +57,13 @@ impl Package {
             Self::AppleSilicon => "macOS-arm64.app.tar.gz",
             Self::Intel => "macOS-x86_64.app.tar.gz",
             Self::WindowsX64 => "Windows-x86_64-setup.exe",
+            Self::LinuxAppImage => "Linux-x86_64.AppImage",
+            Self::LinuxDeb => "Linux-x86_64.deb",
         };
         format!("Lens-{version}-{suffix}")
     }
 
+    #[cfg(not(target_os = "linux"))]
     pub(super) fn is_installed(self, exe: &Path) -> bool {
         match self {
             Self::AppleSilicon | Self::Intel => {
@@ -45,12 +72,15 @@ impl Package {
                         .is_ok_and(|dir| dir.extension().is_some_and(|s| s == "app"))
             }
             Self::WindowsX64 => nsis_installation(exe, bundle_type()),
+            // A Linux installation cannot be identified from the bare path.
+            Self::LinuxAppImage | Self::LinuxDeb => false,
         }
     }
 }
 
 // The bundler stamps the executable, NSIS writes the uninstaller alongside it.
 // A custom installation directory is valid, a standalone copy is not.
+#[cfg(any(test, not(target_os = "linux")))]
 fn nsis_installation(exe: &Path, bundle: Option<BundleType>) -> bool {
     matches!(bundle, Some(BundleType::Nsis))
         && exe.is_absolute()

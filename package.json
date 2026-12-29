@@ -1,7 +1,7 @@
 {
   "name": "janitor-lens",
   "private": true,
-  "version": "0.6.2-rc.6",
+  "version": "0.6.2-rc.7",
   "license": "GPL-3.0-only",
   "scripts": {
     "notices": "node scripts/notices.cjs",
@@ -9,6 +9,8 @@
     "dev": "node scripts/run.cjs tauri dev --no-dev-server",
     "build": "npm run build:dev",
     "build:dev": "node scripts/package-macos.cjs dev",
+    "build:linux": "node scripts/package-linux.cjs public",
+    "build:linux:dev": "node scripts/package-linux.cjs dev",
     "build:windows": "node scripts/package-windows.cjs public",
     "build:windows:dev": "node scripts/package-windows.cjs dev",
     "build:public": "node scripts/package-macos.cjs public",

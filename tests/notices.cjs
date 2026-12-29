@@ -13,7 +13,15 @@ test('desktop notices include the MPL source, Unicode data and embedded SQLite',
   assert.match(notices,/UNICODE LICENSE V3/);
   assert.match(notices,/Includes SQLite [\d.]+ \(public domain\)/);
   assert.match(notices,/tauri-plugin-updater v[\d.]+ \(Lens\)/);
-  assert.doesNotMatch(notices,/\/Users\/|\/private\/tmp\/|node_modules\/|[a-z]:\\Users\\/i);
+  assert.doesNotMatch(notices,/\/Users\/|\/private\/tmp\/|\/home\/runner\/|node_modules\/|[a-z]:\\Users\\/i);
+});
+
+test('Linux includes both editions’ GTK, WebKit, display backends and pinned dlopen2 notices',()=>{
+  for (const name of ['gtk','webkit2gtk','javascriptcore-rs','gdkwayland-sys','gdkx11','dlopen2']) {
+    assert.match(notices,new RegExp('^'+name+' v[\\d.]+ \\(both\\) · MIT .+ · x86_64-unknown-linux-gnu$','m'));
+  }
+  assert.match(notices,/OpenByteDev\/dlopen2\/blob\/cc80e4a0a90d499b677fdf7743699b4b3a43a989\/LICENSE/);
+  assert.match(notices,/Copyright \(C\) 2022 OpenByte/);
 });
 
 test('each platform is identified and the WebView2 binding and loader have separate notices',()=>{

@@ -96,6 +96,12 @@ fn only_an_announced_stable_package_can_be_selected_once() {
             "windows-x86_64",
             "Windows-x86_64-setup.exe",
         ),
+        (
+            Package::LinuxAppImage,
+            "linux-x86_64-appimage",
+            "Linux-x86_64.AppImage",
+        ),
+        (Package::LinuxDeb, "linux-x86_64-deb", "Linux-x86_64.deb"),
     ] {
         assert_eq!(package.target(), key);
         let tmp = tempfile::tempdir().unwrap();
@@ -163,6 +169,18 @@ fn packaged_update(tmp: &Path, package: Package) -> (Update, Vec<u8>) {
         .verify(&bytes)
         .is_err());
     (update, bytes)
+}
+
+#[test]
+#[ignore = "run only after signing both Linux packages and latest.json"]
+fn verify_packaged_linux_updates() {
+    for kind in [Package::LinuxAppImage, Package::LinuxDeb] {
+        let tmp = tempfile::tempdir().unwrap();
+        let (update, bytes) = packaged_update(tmp.path(), kind);
+        assert!(linux::valid_format(kind, &bytes));
+        update.verify(&bytes).unwrap();
+        // Verification only. Never invoke an installer or a privileged tool.
+    }
 }
 
 #[test]
