@@ -32,6 +32,15 @@ function run(tool,args) {
 function field(file,key) {
   return execFileSync('dpkg-deb',['-f',file,key],{encoding:'utf8'}).trim();
 }
+function writeNotices(image) {
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'lens-appimage-'));
+  try {
+    execFileSync(image,['--appimage-extract'],{cwd:tmp,stdio:['ignore','ignore','inherit']});
+    run('python3',['scripts/linux-licenses.py',path.join(tmp,'squashfs-root'),image+'.txt']);
+  } finally {
+    fs.rmSync(tmp,{recursive:true,force:true});
+  }
+}
 function prepareDeb(source,output) {
   assert.equal(field(source,'Package'),binary);
   assert.equal(field(source,'Architecture'),'amd64');
@@ -65,6 +74,7 @@ for (const {ext} of linux.targets) {
   else {
     fs.copyFileSync(source,file);
     fs.chmodSync(file,0o755);
+    writeNotices(file);
   }
   const info=linux.packageInfo(fs.readFileSync(file),version,process.env.GITHUB_SHA || '0'.repeat(40),ext);
   if (!dev && process.env.GITHUB_ACTIONS==='true') fs.writeFileSync(file+'.json',JSON.stringify(info,null,2)+'\n');

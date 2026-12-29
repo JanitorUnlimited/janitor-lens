@@ -1,11 +1,15 @@
 """Collect Ubuntu notices on the same host that assembled the Lens AppImage."""
 
 from collections import defaultdict
+from hashlib import sha256
 from pathlib import Path
 import re
 import subprocess
 import sys
 from urllib.parse import quote
+
+# Tauri's AppImageKit mirror. Check the bytes before attributing an ELF outside dpkg.
+APPRUN_SHA256 = "f30140a43a0a59e46db21bdefdf749b9e9f2c6946e92afabbacf98b8ae73fb4f"
 
 
 def command(*args):
@@ -17,7 +21,7 @@ def libraries(root):
         if path.is_symlink() or not path.is_file():
             continue
         relative = path.relative_to(root).as_posix()
-        if relative in ("usr/bin/lens", "usr/bin/janitor-lens"):
+        if relative in ("usr/bin/janitor-lens", "usr/bin/janitor-lens-dev"):
             continue
         with path.open("rb") as f:
             if f.read(4) != b"\x7fELF":
@@ -57,7 +61,16 @@ def owners(files):
 def write_notices(root, output):
     if not (root / "usr/bin").is_dir():
         raise SystemExit("Expected an extracted Lens AppImage root")
-    packages = owners(dict(libraries(root)))
+    files = dict(libraries(root))
+    for launcher in ("AppRun.wrapped", "AppRun"):
+        if launcher in files:
+            digest = sha256((root / launcher).read_bytes()).hexdigest()
+            if digest == APPRUN_SHA256:
+                del files[launcher]
+                print(f"Verified AppImageKit {launcher} ({digest}).")
+            else:
+                print(f"Review {launcher} ({digest}) before distribution.", file=sys.stderr)
+    packages = owners(files)
     missing = packages.pop(None, [])
     fields = r"${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\n"
     metadata = {}
@@ -65,9 +78,10 @@ def write_notices(root, output):
         name, version, source, revision = line.split("\t")
         metadata[name] = (version, source, revision)
 
-    index = ["Lens AppImage · Ubuntu libraries and helper executables",
+    index = ["Lens AppImage · Launcher, Ubuntu libraries and helper executables",
              "Build-host package versions and source links. See THIRD_PARTY_NOTICES.txt "
-             "in Lens for the Rust dependencies."]
+             "in Lens for the Rust dependencies.",
+             (Path(__file__).resolve().parents[1] / "docs/third-party/AppImage.txt").read_text()]
     texts = defaultdict(list)
     recorded = 0
     for name, paths in sorted(packages.items()):

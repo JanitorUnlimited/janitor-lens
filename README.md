@@ -25,7 +25,7 @@ Use separate JanitorAI accounts for personal and test chats. Signing into the sa
 
 ## Build from source on Linux
 
-On x86-64 Linux, install the stable Rust toolchain and Node.js 22 or newer with npm. For the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) on Ubuntu 22.04, use the commands below. On Ubuntu 24.04 use `libfuse2t64` in place of `libfuse2`.
+Build on x86-64 Ubuntu with Python 3, the stable Rust toolchain and Node.js 22 or newer with npm. For the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) on Ubuntu 22.04, use the commands below. On Ubuntu 24.04 use `libfuse2t64` in place of `libfuse2`.
 
 ```sh
 sudo apt update

@@ -63,7 +63,8 @@ test "$before" = "$(sha256sum "$profile/config.json")"
 echo 'Debian reinstall and uninstall preserved the profile.'
 (cd "$work" && "$base.AppImage" --appimage-extract >/dev/null)
 check_bundle "$work/squashfs-root" APP
-python3 scripts/linux-licenses.py "$work/squashfs-root" "$base.AppImage.txt"
+grep -qF 'AppImageKit · AppRun' "$base.AppImage.txt"
+grep -qF 'launchpad.net/ubuntu/+source/' "$base.AppImage.txt"
 export APPIMAGE_EXTRACT_AND_RUN=1
 launch AppImage "$base.AppImage"
 test "$before" = "$(sha256sum "$profile/config.json")"
