@@ -27,7 +27,8 @@ pub fn inset(view: &Webview) -> bool {
 // the tauri.localhost virtual host on WebView2. Limit each surface to its
 // own document, even when two windows share browser storage.
 pub fn local_page(url: &Url, path: &str) -> bool {
-    url.path() == path
+    // Tauri resolves WebviewUrl::App("index.html") to the app origin.
+    (url.path() == path || (path == "/index.html" && url.path() == "/"))
         && url.port().is_none()
         && url.username().is_empty()
         && url.password().is_none()
@@ -73,6 +74,9 @@ mod tests {
             "https://tauri.localhost",
         ] {
             assert!(allowed(&format!("{origin}/index.html#updates")));
+            let root = Url::parse(&format!("{origin}/#updates")).unwrap();
+            assert!(local_page(&root, "/index.html"));
+            assert!(!local_page(&root, "/sidebar.html"));
             assert!(!allowed(&format!("{origin}/sidebar.html")));
         }
         for url in [

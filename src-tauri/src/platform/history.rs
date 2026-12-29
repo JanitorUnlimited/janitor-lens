@@ -51,9 +51,59 @@ pub fn navigate(view: &Webview, forward: bool) -> tauri::Result<()> {
     })
 }
 
-// WebView2 and newer WebKitGTK versions expose the active document's
-// Navigation API. Older engines only expose the history's total length.
-#[cfg(any(test, not(target_os = "macos")))]
+// WebView2's native history includes entries across origins. The page's
+// Navigation API can omit these, including after a sign-in redirect.
+#[cfg(windows)]
+pub async fn availability(view: &Webview) -> (bool, bool) {
+    let (send, receive) = tokio::sync::oneshot::channel();
+    let dispatched = view.with_webview(move |platform| {
+        // SAFETY: WebView2 COM interfaces stay on the UI thread. The two
+        // out parameters live until their respective synchronous calls return.
+        unsafe {
+            if let Ok(web) = platform.controller().CoreWebView2() {
+                let mut back = Default::default();
+                let mut forward = Default::default();
+                if web.CanGoBack(&mut back).is_ok() && web.CanGoForward(&mut forward).is_ok() {
+                    let _ = send.send((bool::from(back), bool::from(forward)));
+                }
+            }
+        }
+    });
+    if dispatched.is_err() {
+        return (false, false);
+    }
+    receive.await.unwrap_or_default()
+}
+
+#[cfg(windows)]
+pub fn navigate(view: &Webview, forward: bool) -> tauri::Result<()> {
+    let page = view.clone();
+    view.with_webview(move |platform| {
+        // SAFETY: the controller, webview and out parameter are only used
+        // within this UI-thread callback while the tab is alive.
+        unsafe {
+            let Ok(web) = platform.controller().CoreWebView2() else {
+                return;
+            };
+            if forward {
+                let _ = web.GoForward();
+            } else {
+                let mut back = Default::default();
+                if web.CanGoBack(&mut back).is_ok() {
+                    if bool::from(back) {
+                        let _ = web.GoBack();
+                    } else {
+                        let _ = page.eval("window.dispatchEvent(new Event('lens-chat-back'))");
+                    }
+                }
+            }
+        }
+    })
+}
+
+// Newer WebKitGTK versions expose the active document's Navigation API.
+// Older engines only expose the history's total length.
+#[cfg(any(test, not(any(target_os = "macos", windows))))]
 fn web_flags(raw: &str) -> (bool, bool) {
     let Ok((back, forward, length)) =
         serde_json::from_str::<(Option<bool>, Option<bool>, u32)>(raw)
@@ -63,7 +113,7 @@ fn web_flags(raw: &str) -> (bool, bool) {
     (back.unwrap_or(length > 1), forward.unwrap_or(length > 1))
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 pub async fn availability(view: &Webview) -> (bool, bool) {
     let (send, mut receive) = tokio::sync::mpsc::channel(1);
     let dispatched = view.eval_with_callback(
@@ -83,7 +133,7 @@ pub async fn availability(view: &Webview) -> (bool, bool) {
         .unwrap_or_default()
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 pub fn navigate(view: &Webview, forward: bool) -> tauri::Result<()> {
     view.eval(if forward {
         "window.history.forward()"

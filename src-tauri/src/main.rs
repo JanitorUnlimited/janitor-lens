@@ -484,8 +484,9 @@ fn main() {
             }
         })
         .setup(|app| {
-            app.manage(edition::WebProfile::resolve(app.handle())?);
-            let lens = Lens::start(app.path().app_data_dir()?, app.path().app_cache_dir()?)?;
+            let dir = CURRENT.data_directory(app.handle())?;
+            app.manage(edition::WebProfile::resolve(dir.clone())?);
+            let lens = Lens::start(dir, app.path().app_cache_dir()?)?;
             app.manage(window_size::Workspace::load(
                 lens.path.with_file_name("window.json"),
             ));

@@ -70,82 +70,122 @@ fn updater(dir: &Path, target: &str) -> Updater {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .build(ctx)
         .unwrap();
+    let exe = if target == "windows-x86_64" {
+        dir.join("lens.exe")
+    } else {
+        dir.join("Lens.app/Contents/MacOS/lens")
+    };
     app.updater_builder()
         .target(target)
-        .executable_path(dir.join("Lens.app/Contents/MacOS/lens"))
+        .executable_path(exe)
         .build()
         .unwrap()
 }
 
-#[cfg(target_os = "macos")]
 #[test]
 fn only_an_announced_stable_package_can_be_selected_once() {
-    let tmp = tempfile::tempdir().unwrap();
-    let target = format!("darwin-{}", std::env::consts::ARCH);
-    let updater = updater(tmp.path(), &target);
-    let package = Package::current().unwrap();
-    let arch = if cfg!(target_arch = "aarch64") {
-        "arm64"
-    } else {
-        "x86_64"
-    };
-    let release = |version: &str, host: &str| {
-        let url = format!("https://{host}/JanitorUnlimited/janitor-lens/releases/download/v{version}/Lens-{version}-macOS-{arch}.app.tar.gz");
-        let data = json!({"version":version,"notes":"<b>plain</b>","platforms":{
-            (format!("darwin-{}",std::env::consts::ARCH)):{"signature":"fixture","url":url}
-        }});
-        offer(&updater, ENDPOINT, data.to_string().as_bytes(), package)
-    };
-    assert!(matches!(release("0.0.1", "github.com"), Ok(Check::Current)));
-    assert!(release("2.0.0", "example.org").is_err());
-    assert!(release("2.0.0-rc.1", "github.com").is_err());
-    assert!(offer(&updater, ENDPOINT, b"{}", package).is_err());
-    let mut s = Session::load(tmp.path().join("updates.json"));
-    s.finish_check(release("2.0.0", "github.com"));
-    assert_eq!(s.status.notes.as_deref(), Some("<b>plain</b>"));
-    assert!(s.take_offer("3.0.0").is_err());
-    let selected = s.take_offer("2.0.0").unwrap();
-    assert!(selected.verify(b"untrusted").is_err());
-    assert!(s.take_offer("2.0.0").is_err());
-    assert!(!s.begin_check(true, 100));
+    for (package, key, suffix) in [
+        (
+            Package::AppleSilicon,
+            "darwin-aarch64",
+            "macOS-arm64.app.tar.gz",
+        ),
+        (Package::Intel, "darwin-x86_64", "macOS-x86_64.app.tar.gz"),
+        (
+            Package::WindowsX64,
+            "windows-x86_64",
+            "Windows-x86_64-setup.exe",
+        ),
+    ] {
+        assert_eq!(package.target(), key);
+        let tmp = tempfile::tempdir().unwrap();
+        let updater = updater(tmp.path(), key);
+        let release = |version: &str, host: &str, file: &str, signature: &str| {
+            let url = format!("https://{host}/JanitorUnlimited/janitor-lens/releases/download/v{version}/Lens-{version}-{file}");
+            let data = json!({"version":version,"notes":"<b>plain</b>","platforms":{
+                (key):{"signature":signature,"url":url}
+            }});
+            offer(&updater, ENDPOINT, data.to_string().as_bytes(), package)
+        };
+        assert!(matches!(
+            release("0.0.1", "github.com", suffix, "fixture"),
+            Ok(Check::Current)
+        ));
+        assert!(release("2.0.0", "example.org", suffix, "fixture").is_err());
+        assert!(release("2.0.0-rc.1", "github.com", suffix, "fixture").is_err());
+        assert!(release("2.0.0", "github.com", "wrong-architecture.zip", "fixture").is_err());
+        assert!(release("2.0.0", "github.com", suffix, " ").is_err());
+        assert!(offer(&updater, ENDPOINT, b"{}", package).is_err());
+        let mut s = Session::load(tmp.path().join("updates.json"));
+        s.finish_check(release("2.0.0", "github.com", suffix, "fixture"));
+        assert_eq!(s.status.notes.as_deref(), Some("<b>plain</b>"));
+        assert!(s.take_offer("3.0.0").is_err());
+        let selected = s.take_offer("2.0.0").unwrap();
+        assert!(selected.verify(b"untrusted").is_err());
+        assert!(s.take_offer("2.0.0").is_err());
+        assert!(!s.begin_check(true, 100));
+    }
 }
 
-// Explicit release gate. No app is launched and the installation target is
-// always a disposable mock bundle, even when the package being tested is real.
-#[cfg(target_os = "macos")]
-#[test]
-#[ignore = "run npm run verify:update after packaging a signed build"]
-fn install_packaged_update_in_tempdir() {
+// Explicit release gates. Restore the actual signed update from disk without
+// contacting GitHub. The mock version is intentionally older than the RC.
+fn packaged_update(tmp: &Path, package: Package) -> (Update, Vec<u8>) {
     let dist = Path::new(env!("CARGO_MANIFEST_DIR")).join("../dist");
     let manifest: Value =
         serde_json::from_slice(&fs::read(dist.join("latest.json")).unwrap()).unwrap();
     let version = env!("CARGO_PKG_VERSION");
     assert_eq!(manifest["version"], version);
-    assert_eq!(manifest["platforms"].as_object().unwrap().len(), 2);
-    for (target, arch, package) in [
-        ("darwin-aarch64", "arm64", Package::AppleSilicon),
-        ("darwin-x86_64", "x86_64", Package::Intel),
-    ] {
+    let updater = updater(tmp, package.target());
+    let update = updater.restore_update(manifest.clone()).unwrap().unwrap();
+    let name = package.filename(version);
+    assert!(matches_package(&update, ENDPOINT, package));
+    assert_eq!(
+        manifest["platforms"][package.target()]["url"],
+        update.download_url.as_str()
+    );
+    assert_eq!(
+        fs::read_to_string(dist.join(format!("{name}.sig")))
+            .unwrap()
+            .trim(),
+        update.signature
+    );
+    let mut bytes = fs::read(dist.join(name)).unwrap();
+    assert!(!bytes.is_empty() && bytes.len() <= PACKAGE_LIMIT);
+    bytes[0] ^= 1;
+    assert!(update.verify(&bytes).is_err());
+    bytes[0] ^= 1;
+    let mut forged = manifest;
+    forged["version"] = json!("99.0.0");
+    assert!(updater
+        .restore_update(forged)
+        .unwrap()
+        .unwrap()
+        .verify(&bytes)
+        .is_err());
+    (update, bytes)
+}
+
+#[test]
+#[ignore = "run only after signing the Windows installer and latest.json"]
+fn verify_packaged_windows_update() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (update, bytes) = packaged_update(tmp.path(), Package::WindowsX64);
+    update.verify(&bytes).unwrap();
+    assert!(
+        bytes.starts_with(b"MZ"),
+        "expected the raw Windows executable"
+    );
+    // The same gate runs on macOS. Never execute a Windows installer in a test.
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "run npm run verify:update after packaging a signed build"]
+fn install_packaged_update_in_tempdir() {
+    let version = env!("CARGO_PKG_VERSION");
+    for (arch, package) in [("arm64", Package::AppleSilicon), ("x86_64", Package::Intel)] {
         let tmp = tempfile::tempdir().unwrap();
-        let updater = updater(tmp.path(), target);
-        let update = updater.restore_update(manifest.clone()).unwrap().unwrap();
-        let name = package.filename(version);
-        assert_eq!(
-            fs::read_to_string(dist.join(format!("{name}.sig")))
-                .unwrap()
-                .trim(),
-            update.signature
-        );
-        assert_eq!(
-            update.download_url.as_str(),
-            format!(
-                "{}/download/v{version}/{name}",
-                ENDPOINT
-                    .strip_suffix("/latest/download/latest.json")
-                    .unwrap()
-            )
-        );
-        let mut bytes = fs::read(dist.join(name)).unwrap();
+        let (update, mut bytes) = packaged_update(tmp.path(), package);
         let bundle = tmp.path().join("Lens.app");
         let target = bundle.join("Contents/MacOS/lens");
         fs::create_dir_all(target.parent().unwrap()).unwrap();
@@ -153,14 +193,6 @@ fn install_packaged_update_in_tempdir() {
         bytes[0] ^= 1;
         assert!(update.install(&bytes).is_err());
         bytes[0] ^= 1;
-        let mut forged = manifest.clone();
-        forged["version"] = json!("99.0.0");
-        assert!(updater
-            .restore_update(forged)
-            .unwrap()
-            .unwrap()
-            .install(&bytes)
-            .is_err());
         assert_eq!(fs::read(&target).unwrap(), b"previous version");
         update.install(&bytes).unwrap();
         assert!(fs::metadata(&target).unwrap().len() > 100_000);

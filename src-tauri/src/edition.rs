@@ -36,6 +36,29 @@ pub fn reserved_port(port: u16) -> bool {
 }
 
 impl Edition {
+    // On Windows app_data_dir points at Roaming. Keep local tokens, chat
+    // storage and the browser profile together under this PC's LocalAppData.
+    pub fn data_directory(self, app: &AppHandle) -> tauri::Result<PathBuf> {
+        let dir = if cfg!(windows) {
+            app.path().app_local_data_dir()?
+        } else {
+            app.path().app_data_dir()?
+        };
+        self.check_directory(&dir)?;
+        Ok(dir)
+    }
+
+    fn check_directory(self, directory: &std::path::Path) -> std::io::Result<()> {
+        if directory.is_absolute() && directory.ends_with(self.identifier) {
+            Ok(())
+        } else {
+            Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "Invalid data directory for this Lens edition",
+            ))
+        }
+    }
+
     // Check before initializing any windows, stores, or network listeners.
     pub fn verify(self, config: &tauri::Config) {
         assert_eq!(config.identifier, self.identifier, "Wrong Lens bundle ID");
@@ -66,16 +89,9 @@ pub struct WebProfile {
 }
 
 impl WebProfile {
-    pub fn resolve(app: &AppHandle) -> tauri::Result<Self> {
+    pub fn resolve(directory: PathBuf) -> std::io::Result<Self> {
         if cfg!(any(target_os = "linux", target_os = "windows")) {
-            // Use Tauri's usual location, but fail closed instead of falling back
-            // to a shared browser directory if path resolution fails.
-            let dir = app.path().app_local_data_dir()?;
-            Ok(Self::in_directory(
-                CURRENT,
-                dir,
-                cfg!(target_os = "windows"),
-            )?)
+            Self::in_directory(CURRENT, directory, cfg!(windows))
         } else {
             Ok(Self {
                 directory: None,
@@ -84,20 +100,25 @@ impl WebProfile {
         }
     }
 
-    fn in_directory(edition: Edition, directory: PathBuf, named: bool) -> std::io::Result<Self> {
-        if !directory.is_absolute() || !directory.ends_with(edition.identifier) {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                "Invalid browser data directory for this Lens edition",
-            ));
-        }
+    fn in_directory(edition: Edition, directory: PathBuf, webview2: bool) -> std::io::Result<Self> {
+        edition.check_directory(&directory)?;
         Ok(Self {
-            directory: Some(directory),
-            identifier: if named { edition.profile } else { None },
+            directory: Some(if webview2 {
+                directory.join("WebView2")
+            } else {
+                directory
+            }),
+            identifier: if webview2 { edition.profile } else { None },
         })
     }
 
     pub fn page(&self, mut builder: WebviewBuilder<Wry>) -> WebviewBuilder<Wry> {
+        // Lens handles Ctrl+F itself. Suppress WebView2's second search bar
+        // and leave application accelerators to the native menu.
+        #[cfg(windows)]
+        {
+            builder = builder.browser_accelerator_keys(false);
+        }
         if let Some(dir) = &self.directory {
             builder = builder.data_directory(dir.clone());
         }
@@ -136,6 +157,10 @@ mod tests {
             let first = WebProfile::in_directory(DEV, dev.clone(), named).unwrap();
             let second = WebProfile::in_directory(PUBLIC, public.clone(), named).unwrap();
             assert_ne!(first.directory, second.directory);
+            if named {
+                assert_eq!(first.directory, Some(dev.join("WebView2")));
+                assert_eq!(second.directory, Some(public.join("WebView2")));
+            }
             assert!(first.identifier.is_none());
             assert_eq!(second.identifier.is_some(), named);
             assert!(WebProfile::in_directory(DEV, public.clone(), named).is_err());

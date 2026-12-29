@@ -3,16 +3,36 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const {checkNpm,licenseTexts,render} = require('../scripts/notices.cjs');
+const {checkNpm,licenseTexts,render,webviewLoader} = require('../scripts/notices.cjs');
 
-test('the macOS runtime notices include the MPL source, Unicode data and embedded SQLite',()=>{
-  const notices = fs.readFileSync(path.resolve(__dirname,'../THIRD_PARTY_NOTICES.txt'),'utf8');
+const notices = fs.readFileSync(path.resolve(__dirname,'../THIRD_PARTY_NOTICES.txt'),'utf8').replaceAll('\r\n','\n');
+
+test('desktop notices include the MPL source, Unicode data and embedded SQLite',()=>{
   assert.match(notices,/option-ext v([0-9.]+) \(both\) · MPL-2.0 [^\n]+\n  https:\/\/crates.io\/api\/v1\/crates\/option-ext\/\1\/download\n  MPL-2.0 source/);
   assert.match(notices,/Mozilla Public License Version 2\.0/);
   assert.match(notices,/UNICODE LICENSE V3/);
   assert.match(notices,/Includes SQLite [\d.]+ \(public domain\)/);
   assert.match(notices,/tauri-plugin-updater v[\d.]+ \(Lens\)/);
-  assert.doesNotMatch(notices,/\/Users\/|\/private\/tmp\/|node_modules\//);
+  assert.doesNotMatch(notices,/\/Users\/|\/private\/tmp\/|node_modules\/|[a-z]:\\Users\\/i);
+});
+
+test('each platform is identified and the WebView2 binding and loader have separate notices',()=>{
+  assert.match(notices,/objc2-web-kit v[\d.]+ \(both\).+ · aarch64-apple-darwin, x86_64-apple-darwin\n/);
+  assert.match(notices,/clipboard-win v[\d.]+ \(both\) · BSL-1\.0 .+ · x86_64-pc-windows-msvc\n/);
+  assert.match(notices,/webview2-com-sys v[\d.]+ \(both\) · MIT .+ · x86_64-pc-windows-msvc\n/);
+  assert.match(notices,/Copyright \(c\) 2021 Bill Avery/);
+  assert.match(notices,/Includes Microsoft WebView2LoaderStatic\.lib \(MSVC x64\) · \[\d+, \d+\]/);
+  for (const doc of ['NOTICE','LICENSE']) {
+    assert.match(notices,new RegExp('Microsoft\\.Web\\.WebView2 [0-9.]+ · '+doc+'\\.txt'));
+  }
+});
+
+test('upgrading the static Microsoft loader requires checking the SDK notices again',t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lens-loader-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  fs.mkdirSync(path.join(dir,'x64'));
+  fs.writeFileSync(path.join(dir,'x64/WebView2LoaderStatic.lib'),'different SDK');
+  assert.throws(()=>webviewLoader({dir}),/Review WebView2LoaderStatic/);
 });
 
 test('a production npm dependency requires a new attribution review',()=>{

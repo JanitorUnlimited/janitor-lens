@@ -325,6 +325,7 @@ async fn latest(app: &AppHandle) -> Result<Check, ()> {
     };
     let updater = app
         .updater_builder()
+        .target(package.target())
         .executable_path(exe)
         .build()
         .map_err(|_| ())?;
@@ -338,19 +339,22 @@ fn offer(updater: &Updater, endpoint: &str, bytes: &[u8], package: Package) -> R
     let Some(update) = updater.restore_update(json).map_err(|_| ())? else {
         return Ok(Check::Current);
     };
-    let base = endpoint
-        .strip_suffix("/latest/download/latest.json")
-        .ok_or(())?;
     let version = &update.version;
-    let name = package.filename(version);
-    let expected = format!("{base}/download/v{version}/{name}");
-    if version.contains(['-', '+'])
-        || update.download_url.as_str() != expected
-        || update.signature.is_empty()
-    {
+    if version.contains(['-', '+']) || !matches_package(&update, endpoint, package) {
         return Err(());
     }
     Ok(Check::Available(Box::new(update)))
+}
+
+fn matches_package(update: &Update, endpoint: &str, package: Package) -> bool {
+    let Some(base) = endpoint.strip_suffix("/latest/download/latest.json") else {
+        return false;
+    };
+    let version = &update.version;
+    let name = package.filename(version);
+    update.target == package.target()
+        && !update.signature.trim().is_empty()
+        && update.download_url.as_str() == format!("{base}/download/v{version}/{name}")
 }
 
 #[tauri::command]
@@ -373,14 +377,19 @@ pub async fn install_update(app: AppHandle, version: String) -> Result<(), &'sta
     if let Ok(Some(bytes)) = package {
         updates.edit(|s| s.status.state = Phase::Installing);
         notify(&app);
-        // install verifies both the payload and the announced version before
-        // replacing the current bundle. Never unpack a download ourselves.
+        // Tauri verifies the signed payload and version. On Windows a successful
+        // handoff exits this process immediately and NSIS performs the restart.
+        #[cfg(windows)]
+        app.state::<crate::window_size::Workspace>().flush();
         if tauri::async_runtime::spawn_blocking(move || update.install(bytes))
             .await
             .is_ok_and(|result| result.is_ok())
         {
-            app.state::<crate::window_size::Workspace>().flush();
-            app.request_restart();
+            #[cfg(not(windows))]
+            {
+                app.state::<crate::window_size::Workspace>().flush();
+                app.request_restart();
+            }
             return Ok(());
         }
     }

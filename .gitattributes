@@ -1,0 +1,7 @@
+# Keep the embedded UI and license files identical across build hosts.
+* text=auto eol=lf
+*.ico binary
+*.icns binary
+*.png binary
+*.jpg binary
+*.webp binary

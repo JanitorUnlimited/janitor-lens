@@ -110,6 +110,7 @@ impl Config {
 }
 
 pub fn write_json(path: &Path, data: &impl Serialize) -> io::Result<()> {
+    let bytes = serde_json::to_vec_pretty(data)?;
     let tmp = path.with_extension(format!("{}.tmp", Uuid::new_v4()));
     let mut options = fs::OpenOptions::new();
     options.create_new(true).write(true);
@@ -119,9 +120,15 @@ pub fn write_json(path: &Path, data: &impl Serialize) -> io::Result<()> {
         options.mode(0o600);
     }
     let mut file = options.open(&tmp)?;
-    file.write_all(&serde_json::to_vec_pretty(data)?)?;
-    file.sync_all()?;
-    fs::rename(tmp, path)
+    let result = file.write_all(&bytes).and_then(|()| file.sync_all());
+    // Close before the atomic replacement on Windows. Preserve the previous
+    // file and remove the temporary copy on any write or rename failure.
+    drop(file);
+    result
+        .and_then(|()| fs::rename(&tmp, path))
+        .inspect_err(|_| {
+            let _ = fs::remove_file(tmp);
+        })
 }
 
 /// Avoid accepting provider credentials embedded in URLs or forwarding them over plain HTTP.
@@ -156,6 +163,20 @@ pub fn endpoint(input: &str) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn settings_replace_in_place_without_leaving_failed_writes() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("settings.json");
+        write_json(&target, &"first").unwrap();
+        write_json(&target, &"second").unwrap();
+        assert_eq!(fs::read_to_string(&target).unwrap(), r#""second""#);
+        let blocked = dir.path().join("blocked.json");
+        fs::create_dir(&blocked).unwrap();
+        assert!(write_json(&blocked, &"do not retain").is_err());
+        assert!(blocked.is_dir());
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
+    }
 
     #[test]
     fn only_accepts_safe_chat_endpoints() {
