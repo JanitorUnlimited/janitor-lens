@@ -1,10 +1,10 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {webkit}=require('playwright');
+const engine = require('./support/browser.cjs');
 const {integration}=require('./fixtures/integration.cjs');
 
 test('clearing files, story data and whole chats invalidates exactly the matching tabs', async t=>{
-  const browser=await webkit.launch();
+  const browser=await engine.launch();
   t.after(()=>browser.close());
   const context=await browser.newContext();
   await context.route('**/*',r=>r.fulfill({contentType:'text/html',body:'<title>Assistant</title><div id="root"></div>'}));

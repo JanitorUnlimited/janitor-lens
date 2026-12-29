@@ -1,12 +1,12 @@
 const assert = require('node:assert/strict');
 const {test} = require('node:test');
 const {resolve} = require('node:path');
-const {webkit} = require('playwright');
+const engine = require('./support/browser.cjs');
 
 // All requests, including the initial navigation, terminate in this fixture.
 // The log contains only message IDs, hook order and matching decisions.
 async function open(t) {
-  const browser=await webkit.launch();
+  const browser=await engine.launch();
   t.after(()=>browser.close());
   const page=await browser.newPage();
   const errors=[], sent=[];

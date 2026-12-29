@@ -1,12 +1,12 @@
 const assert=require('node:assert/strict');
 const {test}=require('node:test');
-const {webkit}=require('playwright');
+const engine = require('./support/browser.cjs');
 const {readFileSync}=require('node:fs');
 const {resolve}=require('node:path');
 const source=readFileSync(resolve(__dirname,'../src-tauri/scripts/illustrationReferences.js'),'utf8');
 
 async function open(t) {
-  const browser=await webkit.launch();
+  const browser=await engine.launch();
   t.after(()=>browser.close());
   const page=await browser.newPage({viewport:{width:360,height:640}});
   page.setDefaultTimeout(3500);
@@ -72,6 +72,8 @@ test('Import and pick references across chats with independent role and note ove
   await click('save');
   await click('avatars');
   await ui.locator('#avatarList button').filter({hasText:'Knight'}).click();
+  // The hidden editor still holds the previous draft while the avatar decodes.
+  await ui.locator('#note').waitFor();
   assert.match(await ui.locator('#note').inputValue(),/appearance/);
   await ui.locator('#note').fill('Keep the helmet.');
   await click('save');

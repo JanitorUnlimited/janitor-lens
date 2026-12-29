@@ -2,13 +2,13 @@ const assert = require('node:assert/strict');
 const {test} = require('node:test');
 const {readFileSync,readdirSync} = require('node:fs');
 const {resolve} = require('node:path');
-const {webkit} = require('playwright');
+const engine = require('./support/browser.cjs');
 const ui=resolve(__dirname,'../ui');
 const ru=Object.assign({},...readdirSync(resolve(ui,'locales')).filter(file=>/^ru-.*\.json$/.test(file)).map(file=>require(resolve(ui,'locales',file))));
 const runtime=readFileSync(resolve(__dirname,'../src-tauri/scripts/locale.js'),'utf8');
 
 test('bundled views translate control labels, preserve names and refresh dynamic text',async t=>{
-  const browser=await webkit.launch();
+  const browser=await engine.launch();
   t.after(()=>browser.close());
   const page=await browser.newPage({viewport:{width:390,height:520}});
   page.setDefaultTimeout(3500);

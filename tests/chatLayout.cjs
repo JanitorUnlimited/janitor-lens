@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const {test} = require('node:test');
 const {integration} = require('./fixtures/integration.cjs');
 const {resolve} = require('node:path');
-const {webkit} = require('playwright');
+const engine = require('./support/browser.cjs');
 
 function pageHTML() {
   const turn = (id,name,body)=>`<div data-index="${id}" style="width:100%">
@@ -57,7 +57,7 @@ function pageHTML() {
 }
 
 test('more text fits as the window grows, and the composer only reserves its actual height',async t=>{
-  const browser=await webkit.launch();
+  const browser=await engine.launch();
   t.after(()=>browser.close());
   const page=await browser.newPage({viewport:{width:1206,height:828}});
   page.setDefaultTimeout(3000);
@@ -111,7 +111,7 @@ test('more text fits as the window grows, and the composer only reserves its act
 });
 
 test('adaptive chat, live scene shortcuts and inventory work across widths and SPA navigation',async t=>{
-  const browser=await webkit.launch();
+  const browser=await engine.launch();
   t.after(()=>browser.close());
   const page=await browser.newPage({viewport:{width:1180,height:760}});
   const errors=[];

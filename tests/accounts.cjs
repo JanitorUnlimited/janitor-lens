@@ -1,6 +1,6 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {webkit}=require('playwright');
+const engine = require('./support/browser.cjs');
 const {integration}=require('./fixtures/integration.cjs');
 const {version}=require('../package.json');
 const script=integration('window.rc={lensT,lensAccount,lensContext,lensAdvanced,localStorage,lensHistory,lensChat,lensAttachmentChat};',true);
@@ -19,7 +19,7 @@ function native(){
   window.__TAURI__={core:{invoke}};
 }
 async function setup(t){
-  const browser=await webkit.launch();
+  const browser=await engine.launch();
   t.after(()=>browser.close());
   const context=await browser.newContext({locale:'ru-RU',viewport:{width:392,height:700}});
   const errors=[];

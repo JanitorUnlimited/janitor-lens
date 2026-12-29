@@ -2,12 +2,12 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { readFileSync } = require('node:fs');
 const { resolve } = require('node:path');
-const { webkit } = require('playwright');
+const engine = require('./support/browser.cjs');
 const ru = require('../ui/locales/ru-chat.json');
 const { version } = require('../package.json');
 
 async function fixture(t) {
-  const browser=await webkit.launch();
+  const browser=await engine.launch();
   t.after(()=>browser.close());
   const page=await browser.newPage({viewport:{width:375,height:670},reducedMotion:'reduce'});
   const errors=[];

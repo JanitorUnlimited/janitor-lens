@@ -2,10 +2,10 @@ const assert = require('node:assert/strict');
 const {test} = require('node:test');
 const {integration} = require('./fixtures/integration.cjs');
 const {resolve} = require('node:path');
-const {webkit} = require('playwright');
+const engine = require('./support/browser.cjs');
 
 async function open(t,doc,{tasks=false,storyTime='',opening,updates=false}={}) {
-  const browser=await webkit.launch();
+  const browser=await engine.launch();
   t.after(()=>browser.close());
   const page=await browser.newPage({viewport:{width:1170,height:770}});
   page.setDefaultTimeout(2800);

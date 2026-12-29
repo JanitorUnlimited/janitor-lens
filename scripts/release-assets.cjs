@@ -1,4 +1,4 @@
-// Public macOS releases only. This script produces local files and never publishes.
+// Public desktop releases only. This script produces local files and never publishes.
 const assert = require('node:assert/strict');
 const {execFileSync} = require('node:child_process');
 const fs = require('node:fs');
@@ -6,6 +6,7 @@ const path = require('node:path');
 
 const root = fs.realpathSync(path.resolve(__dirname, '..'));
 const {targets} = require('./macos-targets.cjs');
+const windows = require('./windows-target.cjs');
 const versions = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 
 function releaseTarget(config, version) {
@@ -64,18 +65,13 @@ function prepareUpdates(config, version, env = process.env) {
   const notes = env.LENS_RELEASE_NOTES?.trim() || 'Lens ' + version;
   assert.ok(notes.length <= 4000, 'Release notes must fit in 4000 characters');
 
-  return function packageUpdates(bundles,dist) {
+  return function packageUpdates(bundles,dist,commit) {
     assert.equal(bundles.length,targets.length,'Expected both Mac architectures');
     const staging = fs.mkdtempSync(path.join(dist, '.update-'));
     try {
       const platforms = {};
-      for (const {arch,updater} of targets) {
-        const bundle = bundles.find(item=>item.arch === arch)?.bundle;
-        assert.ok(bundle && path.basename(bundle)==='Lens.app','Missing Lens bundle for '+arch);
-        const name = 'Lens-' + version + '-macOS-' + arch + '.app.tar.gz';
+      function sign(name,updater) {
         const archive = path.join(staging,name);
-        execFileSync('/usr/bin/tar', ['--no-xattrs', '--no-mac-metadata', '--no-acls', '--no-fflags',
-          '-czf', archive, '-C', path.dirname(bundle), 'Lens.app'], {env:{...env, COPYFILE_DISABLE:'1'}});
         execFileSync(process.execPath, ['scripts/run.cjs', 'tauri', 'signer', 'sign', '--app-version', version, archive], {
           cwd: root, stdio: ['ignore','ignore','inherit'],
           env: {...env, TAURI_SIGNING_PRIVATE_KEY_PATH:keyPath, TAURI_SIGNING_PRIVATE_KEY_PASSWORD:password},
@@ -84,6 +80,23 @@ function prepareUpdates(config, version, env = process.env) {
         checkSignature(signature, publicKey, version);
         platforms[updater] = {signature,url:baseUrl+name};
       }
+      // Copy the verified bytes into staging before signing. Never sign a
+      // stale installer from another commit, version or target.
+      const setup = windows.setupName(config.productName,version);
+      const installer = fs.readFileSync(path.join(dist,setup));
+      const info = JSON.parse(fs.readFileSync(path.join(dist,setup+'.json'),'utf8'));
+      assert.deepEqual(info,windows.installerInfo(installer,version,commit),'Windows artifact does not match the release');
+      fs.writeFileSync(path.join(staging,setup),installer);
+      for (const {arch,updater} of targets) {
+        const bundle = bundles.find(item=>item.arch === arch)?.bundle;
+        assert.ok(bundle && path.basename(bundle)==='Lens.app','Missing Lens bundle for '+arch);
+        const name = 'Lens-' + version + '-macOS-' + arch + '.app.tar.gz';
+        const archive = path.join(staging,name);
+        execFileSync('/usr/bin/tar', ['--no-xattrs', '--no-mac-metadata', '--no-acls', '--no-fflags',
+          '-czf', archive, '-C', path.dirname(bundle), 'Lens.app'], {env:{...env, COPYFILE_DISABLE:'1'}});
+        sign(name,updater);
+      }
+      sign(setup,windows.updater);
       const manifest = {version, notes, pub_date:new Date().toISOString(), platforms};
       for (const file of fs.readdirSync(staging)) {
         fs.renameSync(path.join(staging,file),path.join(dist,file));

@@ -2,12 +2,12 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs');
 const {resolve}=require('node:path');
-const {webkit}=require('playwright');
+const engine = require('./support/browser.cjs');
 const catalog=require('../ui/locales/ru-media.json');
 const script=name=>readFileSync(resolve(__dirname,'../src-tauri/scripts/'+name+'.js'),'utf8');
 
 test('Russian media controls keep English protocol IDs, prompts, model names and user data intact',async t=>{
-  const browser=await webkit.launch();
+  const browser=await engine.launch();
   t.after(()=>browser.close());
   const page=await browser.newPage({viewport:{width:360,height:640}});
   const errors=[];
@@ -76,6 +76,8 @@ test('Russian media controls keep English protocol IDs, prompts, model names and
   assert.equal(await library.locator('#chosen select').inputValue(),'Location');
   assert.equal(await library.locator('#chosen input').inputValue(),'Save');
   await library.locator('#apply').click();
+  // The dialog's close event returns the selection to the editor asynchronously.
+  await editor.locator('#refList img[src]').waitFor();
   assert.match(await editor.locator('#refList').textContent(),/Место/);
   assert.deepEqual(await page.evaluate(()=>editor.references),[{id:'ref',role:'Location',note:'Save'}]);
   await editor.locator('#manual').click();

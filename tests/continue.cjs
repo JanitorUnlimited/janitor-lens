@@ -1,10 +1,10 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { test } = require('node:test');
-const { webkit } = require('playwright');
+const engine = require('./support/browser.cjs');
 
 test('one-shot scene directions use native Continue and leave drafts, Send and navigation alone', async t => {
-  const browser = await webkit.launch();
+  const browser = await engine.launch();
   t.after(() => browser.close());
   const page = await browser.newPage();
   const errors = [];
@@ -82,7 +82,7 @@ test('one-shot scene directions use native Continue and leave drafts, Send and n
 });
 
 test('touch Continue handles feature switches, recycled messages and navigation without accidental requests',async t=>{
-  const browser = await webkit.launch();
+  const browser = await engine.launch();
   t.after(()=>browser.close());
   const page=await browser.newPage({hasTouch:true,viewport:{width:320,height:540}});
   page.setDefaultTimeout(4000);

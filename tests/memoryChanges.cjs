@@ -1,12 +1,12 @@
 const assert=require('node:assert/strict');
 const {test}=require('node:test');
 const {resolve}=require('node:path');
-const {webkit}=require('playwright');
+const engine = require('./support/browser.cjs');
 
 // WebKit runs the real network hooks, dialog, journal and Janitor adapters.
 // Requests stay inside the fixture. The SQLite transaction has separate tests.
 async function open(t) {
-  const browser=await webkit.launch();
+  const browser=await engine.launch();
   t.after(()=>browser.close());
   const page=await browser.newPage({viewport:{width:390,height:700}});
   page.setDefaultTimeout(3500);

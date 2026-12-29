@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { test } = require('node:test');
-const { webkit } = require('playwright');
+const engine = require('./support/browser.cjs');
 
 const id = 'a01112ea-f736-434a-9e7d-a991421f5412';
 const tag = '{{image:' + id + '}}';
@@ -22,7 +22,7 @@ async function paste(page, selector, type = 'image/png') {
 }
 
 test('clipboard integration in WebKit (offline, simulated IPC)', async t => {
-  const browser = await webkit.launch();
+  const browser = await engine.launch();
   t.after(() => browser.close());
   const page = await browser.newPage();
   const errors = [];
@@ -96,7 +96,7 @@ test('clipboard integration in WebKit (offline, simulated IPC)', async t => {
 });
 
 test('completed drafts are scoped to their editor and chat, with in-flight saves kept alive', async t => {
-  const browser = await webkit.launch();
+  const browser = await engine.launch();
   t.after(() => browser.close());
   const page = await browser.newPage();
   page.setDefaultTimeout(3000);
@@ -161,7 +161,7 @@ test('completed drafts are scoped to their editor and chat, with in-flight saves
 });
 
 test('clearing attachments drops decoded previews and rejects late reads and stale page restores', async t => {
-  const browser = await webkit.launch();
+  const browser = await engine.launch();
   t.after(() => browser.close());
   const page = await browser.newPage();
   page.setDefaultTimeout(2500);
@@ -200,7 +200,7 @@ test('clearing attachments drops decoded previews and rejects late reads and sta
 });
 
 test('an early editor reset hands its draft to the pending provider request', async t => {
-  const browser = await webkit.launch();
+  const browser = await engine.launch();
   t.after(()=>browser.close());
   const page = await browser.newPage();
   page.setDefaultTimeout(3000);
@@ -249,7 +249,7 @@ test('an early editor reset hands its draft to the pending provider request', as
 });
 
 test('history registration restores missing fork previews and ignores older read failures', async t=>{
-  const browser = await webkit.launch();
+  const browser = await engine.launch();
   t.after(()=>browser.close());
   const page = await browser.newPage();
   page.setDefaultTimeout(3000);
@@ -271,7 +271,7 @@ test('history registration restores missing fork previews and ignores older read
 });
 
 test('native text stays clean through paste, replacement, typing, editing and a site-driven reset', async t => {
-  const browser = await webkit.launch();
+  const browser = await engine.launch();
   t.after(() => browser.close());
   const page = await browser.newPage({viewport:{width:500,height:640}});
   page.setDefaultTimeout(3000);
@@ -344,7 +344,7 @@ test('native text stays clean through paste, replacement, typing, editing and a 
 });
 
 test('file chooser, external drops, mixed previews and plain-text document safety', async t => {
-  const browser = await webkit.launch();
+  const browser = await engine.launch();
   t.after(() => browser.close());
   const page = await browser.newPage();
   const errors = [];

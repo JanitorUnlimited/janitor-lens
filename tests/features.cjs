@@ -1,12 +1,12 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {integration}=require('./fixtures/integration.cjs');
-const {webkit}=require('playwright');
+const engine = require('./support/browser.cjs');
 
 const app=integration('window.lensTest={lensFeatures,lensContext,lensFeedback,lensHistory};');
 
 test('features sync across tabs, restore choices, and gate tools without dropping exclusions',async t=>{
-  const browser=await webkit.launch();
+  const browser=await engine.launch();
   t.after(()=>browser.close());
   const context=await browser.newContext({viewport:{width:375,height:682},hasTouch:true,reducedMotion:'reduce'});
   const errors=[];

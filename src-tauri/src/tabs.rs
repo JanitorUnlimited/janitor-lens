@@ -233,21 +233,22 @@ pub fn add_menu(menu: &Menu<tauri::Wry>, app: &AppHandle) -> tauri::Result<()> {
         }
     }
     let group = Submenu::new(app, crate::locale::label("Tabs", "Вкладки"), true)?;
+    let (back, forward) = if cfg!(target_os = "macos") {
+        ("CmdOrCtrl+BracketLeft", "CmdOrCtrl+BracketRight")
+    } else {
+        ("Alt+ArrowLeft", "Alt+ArrowRight")
+    };
     for (id, name, key) in [
         (
             "tab-sidebar",
             crate::locale::label("Toggle Sidebar", "Показать или скрыть боковую панель"),
             "CmdOrCtrl+Shift+S",
         ),
-        (
-            "tab-back",
-            crate::locale::label("Back", "Назад"),
-            "CmdOrCtrl+BracketLeft",
-        ),
+        ("tab-back", crate::locale::label("Back", "Назад"), back),
         (
             "tab-forward",
             crate::locale::label("Forward", "Вперёд"),
-            "CmdOrCtrl+BracketRight",
+            forward,
         ),
         (
             "tab-new",

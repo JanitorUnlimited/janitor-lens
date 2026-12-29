@@ -1,10 +1,10 @@
 const assert = require('node:assert/strict');
 const { resolve } = require('node:path');
 const { test } = require('node:test');
-const { webkit } = require('playwright');
+const engine = require('./support/browser.cjs');
 
 async function editor(t, profile = {}) {
-  const browser = await webkit.launch();
+  const browser = await engine.launch();
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 325, height: 525 } });
   page.setDefaultTimeout(3000);

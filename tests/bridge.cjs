@@ -1,10 +1,10 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { test } = require('node:test');
-const { webkit } = require('playwright');
+const engine = require('./support/browser.cjs');
 
 test('WebKit handles loopback streaming, errors and cancellation without modifying unrelated requests', async t => {
-  const browser = await webkit.launch();
+  const browser = await engine.launch();
   t.after(() => browser.close());
   const page = await browser.newPage();
   const url = 'http://127.0.0.1:8765/00000000-0000-4000-8000-000000000001/v1/chat/completions';
@@ -54,7 +54,7 @@ test('WebKit handles loopback streaming, errors and cancellation without modifyi
 });
 
 test('only the matching provider uses Lens and an error never retries the POST', async t => {
-  const browser = await webkit.launch();
+  const browser = await engine.launch();
   t.after(() => browser.close());
   const page = await browser.newPage();
   const provider = 'https://api.rout.my/v1/chat/completions';
@@ -98,7 +98,7 @@ test('only the matching provider uses Lens and an error never retries the POST',
 });
 
 test('base URLs use the active Janitor profile while the site keeps its own requests', async t => {
-  const browser = await webkit.launch();
+  const browser = await engine.launch();
   t.after(() => browser.close());
   const page = await browser.newPage();
   await page.route('**/*', route => route.fulfill({ body: 'site' }));
@@ -127,7 +127,7 @@ test('base URLs use the active Janitor profile while the site keeps its own requ
 });
 
 test('provider and loopback requests keep the original chat across navigation', async t => {
-  const browser = await webkit.launch();
+  const browser = await engine.launch();
   t.after(() => browser.close());
   const page = await browser.newPage();
   const provider = 'https://api.rout.my/v1/chat/completions';

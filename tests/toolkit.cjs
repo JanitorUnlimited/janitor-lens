@@ -1,10 +1,10 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {resolve}=require('node:path');
-const {webkit}=require('playwright');
+const engine = require('./support/browser.cjs');
 
 test('Toolkit reflects the effective chat model without probing or changing the user’s choices',async t=>{
-  const browser=await webkit.launch();
+  const browser=await engine.launch();
   t.after(()=>browser.close());
   const page=await browser.newPage({viewport:{width:320,height:514},hasTouch:true});
   page.setDefaultTimeout(2500);

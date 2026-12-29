@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { resolve } = require('node:path');
 const { test } = require('node:test');
-const { webkit } = require('playwright');
+const engine = require('./support/browser.cjs');
 
 const script = name => readFileSync(resolve(__dirname, '../src-tauri/scripts/' + name + '.js'), 'utf8');
 const integration = script('bootstrap').replace('/* LENS_INTEGRATION */', () =>
@@ -37,7 +37,7 @@ const body = `<!DOCTYPE html><title>JanitorAI</title>
   </div>`;
 
 async function fixture(t) {
-  const browser = await webkit.launch();
+  const browser = await engine.launch();
   t.after(() => browser.close());
   const page = await browser.newPage();
   const errors = [];

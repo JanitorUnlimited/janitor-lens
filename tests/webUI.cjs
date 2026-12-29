@@ -2,10 +2,10 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const {resolve} = require('node:path');
-const {webkit} = require('playwright');
+const engine = require('./support/browser.cjs');
 
 async function setup(t) {
-  const browser = await webkit.launch();
+  const browser = await engine.launch();
   t.after(()=>browser.close());
   const page = await browser.newPage({viewport:{width:375,height:660}});
   page.setDefaultTimeout(2500);

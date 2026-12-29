@@ -1,12 +1,12 @@
-// An isolated WebKit chat with the site's Memory section contract. No site
+// An isolated chat with the site's Memory section contract. No site
 // account, network or real API key is needed to exercise the full integration.
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {integration} = require('./fixtures/integration.cjs');
-const {webkit} = require('playwright');
+const engine = require('./support/browser.cjs');
 
 async function open(t) {
-  const browser = await webkit.launch();
+  const browser = await engine.launch();
   t.after(()=>browser.close());
   const page = await browser.newPage({viewport:{width:950,height:740}});
   page.setDefaultTimeout(3500);
@@ -492,6 +492,8 @@ test('Models assigns two roles without a model selector in Memory or editing Jan
   await memory.getByRole('button',{name:'Models',exact:true}).click();
   await memory.getByRole('option',{name:'memory-v2'}).click();
   await memory.locator('summary').click();
+  // Capabilities are populated by the asynchronous details toggle event.
+  await memory.locator('dl dd').first().waitFor();
   assert.match(await memory.locator('dl').innerText(),/Supported/);
   assert.match(await memory.locator('dl').innerText(),/32,768/);
   await memory.locator('summary').click();
@@ -692,5 +694,7 @@ test('Capability tests use only synthetic data and verify only a correct result'
   assert.match(bodies[1].messages[0].content[1].image_url.url,/^data:image\/png;base64,/);
   await card.locator('select').selectOption('a');
   await card.locator('summary').click();
+  await card.locator('dd[data-ok]').waitFor({state:'detached'});
+  await card.locator('dl dd').first().waitFor();
   assert.equal(await card.locator('dd[data-ok]').count(),0);
 });

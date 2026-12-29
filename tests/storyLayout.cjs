@@ -1,10 +1,10 @@
 const assert = require('node:assert/strict');
 const {test} = require('node:test');
 const {resolve} = require('node:path');
-const {webkit} = require('playwright');
+const engine = require('./support/browser.cjs');
 
 async function story(t,touch=false) {
-  const browser = await webkit.launch();
+  const browser = await engine.launch();
   t.after(()=>browser.close());
   const page=await browser.newPage({viewport:{width:touch?320:1350,height:680},hasTouch:touch});
   const errors=[];

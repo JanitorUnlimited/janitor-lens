@@ -2,10 +2,10 @@ const assert = require('node:assert/strict');
 const {test} = require('node:test');
 const {integration} = require('./fixtures/integration.cjs');
 const {resolve} = require('node:path');
-const {webkit} = require('playwright');
+const engine = require('./support/browser.cjs');
 
 test('assembled app keeps advanced controls and one-shot context local to the intended generation', async t=>{
-  const browser = await webkit.launch();
+  const browser = await engine.launch();
   t.after(()=>browser.close());
   const page = await browser.newPage({viewport:{width:840,height:680}});
   page.setDefaultTimeout(3000);
@@ -233,7 +233,7 @@ test('assembled app keeps advanced controls and one-shot context local to the in
 });
 
 test('story updates opt in per chat and message inspection renders only the selected delta as text',async t=>{
-  const browser=await webkit.launch();
+  const browser=await engine.launch();
   t.after(()=>browser.close());
   const page=await browser.newPage({viewport:{width:360,height:640}});
   page.setDefaultTimeout(2500);

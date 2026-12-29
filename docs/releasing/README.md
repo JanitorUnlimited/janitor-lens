@@ -1,15 +1,15 @@
-# Release Lens for macOS
+# Release Lens for macOS and Windows
 
 Start from one reviewed commit. Keep the version identical in both npm files, both Cargo files and `src-tauri/tauri.conf.json`. The tag is `v` followed by that version. Prerelease versions are for manual testing. The default update channel only offers a published stable version.
 
 ## Build locally
 
-Use a Mac with the Xcode Command Line Tools, Rust via rustup and Node.js. Install both target libraries. Fetch both dependency graphs before checking the bundled notices offline.
+Use a Mac with the Xcode Command Line Tools, Rust via rustup and Node.js. Install both target libraries. Fetch all three dependency graphs before checking the bundled notices offline.
 
 ```sh
 npm ci
 rustup target add aarch64-apple-darwin x86_64-apple-darwin
-cargo fetch --locked --manifest-path src-tauri/Cargo.toml --target aarch64-apple-darwin --target x86_64-apple-darwin
+cargo fetch --locked --manifest-path src-tauri/Cargo.toml --target aarch64-apple-darwin --target x86_64-apple-darwin --target x86_64-pc-windows-msvc
 npm run notices:check
 npx playwright install webkit
 npm test
@@ -21,7 +21,19 @@ After dependency changes, run `npm run notices`, inspect changes to licenses and
 
 The build produces two ad hoc signed ZIP files in `dist/`. Each contains Lens.app for one architecture. It checks each bundle’s identity, version, executable, resources and signature. [First launch on macOS](../install/README.md) requires a trusted download because these builds have no Developer ID or Apple notarization.
 
-## Optional native builds on GitHub
+## Windows x64
+
+Run [Build Lens for Windows](../../.github/workflows/windows.yml) for the same commit, either manually or by pushing the reviewed ref to `build/windows`. The Windows runner checks both editions, tests Chromium, builds the public x64 NSIS installer, installs and launches it on a fresh profile, then checks an in-place upgrade. Wait for both jobs to succeed. No signing key is used in Actions.
+
+From the release commit, download the artifact from that run into `dist/`. Replace RUN_ID with the successful run ID.
+
+```sh
+gh run download RUN_ID -n "Lens-Windows-x86_64-$(git rev-parse HEAD)" -D dist
+```
+
+Keep both the installer and the matching `.exe.json` build receipt in `dist/` for signing. Check the run and commit on GitHub first. The receipt detects accidental mismatches and alone cannot authenticate a download. Only the installer is distributed.
+
+## Optional native Mac builds on GitHub
 
 Choose **Actions → Build Lens for macOS → Run workflow** on the reviewed ref. The [workflow](../../.github/workflows/macos.yml) creates two temporary build artifacts on separate Mac runners with read-only repository permissions. It has no release key or publishing step. Check both jobs and the exact commit before using their ZIP files. Extract the outer artifact archives into `dist/` if needed. Keep the inner Lens ZIPs intact. The local build above works independently.
 
@@ -33,10 +45,10 @@ Use a clean `dist/` or check that both ZIPs are from this exact commit. Never si
 
 ```sh
 TAURI_SIGNING_PRIVATE_KEY_PATH="$HOME/.tauri/janitor-lens/updater.key" \
-  LENS_RELEASE_NOTES="Describe the changes here" npm run sign:mac
+  LENS_RELEASE_NOTES="Describe the changes here" npm run sign:desktop
 ```
 
-If needed, supply `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` through a local secret manager. Signatures authenticate updates independently of macOS Gatekeeper. The command creates two archives with detached signatures and one `latest.json`. It runs `npm run verify:update` to install both into temporary directories, check their architectures and reject modified packages and mismatched versions. Stop on any failure.
+If needed, supply `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` through a local secret manager. Signatures authenticate updates independently of macOS Gatekeeper. The command signs both Mac archives and the raw Windows installer, and writes a single `latest.json`. The release gates install the Mac packages in temporary directories and verify the Windows signature without executing the installer. They reject modified packages and mismatched versions. Windows code signing and Apple notarization remain separate from the Lens updater key. Stop on any failure.
 
 ## Review a draft
 
@@ -45,7 +57,7 @@ Create a source archive of the same commit and a checksum list. Check the staged
 ```sh
 version=$(node -p "require('./package.json').version")
 git archive --format=zip --prefix="janitor-lens-$version/" -o "dist/Lens-$version-source.zip" HEAD
-(cd dist && shasum -a 256 Lens-"$version"-macOS-{arm64,x86_64}.{zip,app.tar.gz,app.tar.gz.sig} "Lens-$version-source.zip" latest.json > SHA256SUMS.txt)
+(cd dist && shasum -a 256 Lens-"$version"-macOS-{arm64,x86_64}.{zip,app.tar.gz,app.tar.gz.sig} Lens-"$version"-Windows-x86_64-setup.exe{,.sig} "Lens-$version-source.zip" latest.json > SHA256SUMS.txt)
 ```
 
-Attach these nine files to the same draft. Include the source archive with its license, dependency notices, build scripts and lockfiles alongside the binaries. Keep Lens Dev, test profiles and keys local. Verify the tag, target commit, architecture names and digests. Link the [installation](../install/README.md) and [privacy](../privacy/README.md) guides. Test each build on its target hardware with a clean test profile before a stable release. Publishing and changing repository visibility are separate decisions.
+Attach these eleven files to the same draft. Include the source archive with its license, dependency notices, build scripts and lockfiles alongside the binaries. Keep Lens Dev, test profiles and keys local. Verify the tag, target commit, architecture names and digests. Link the [installation](../install/README.md) and [privacy](../privacy/README.md) guides. Test each build on its target hardware with a clean test profile before a stable release. Publishing and changing repository visibility are separate decisions.

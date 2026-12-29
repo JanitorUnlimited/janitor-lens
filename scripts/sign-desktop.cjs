@@ -20,7 +20,8 @@ try {
     verifyBundle(bundle,config,version,arch);
     return {bundle,arch};
   });
-  sign(bundles,dist);
+  const commit = execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8',cwd:path.join(__dirname,'..')}).trim();
+  sign(bundles,dist,commit);
 } finally {
   fs.rmSync(temp,{recursive:true,force:true});
 }

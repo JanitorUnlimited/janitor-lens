@@ -2,7 +2,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs');
 const {resolve}=require('node:path');
-const {webkit}=require('playwright');
+const engine = require('./support/browser.cjs');
 const catalog=require('../ui/locales/ru-story.json');
 const source=name=>readFileSync(resolve(__dirname,'../src-tauri/scripts/'+name+'.js'),'utf8');
 
@@ -29,7 +29,7 @@ test('Story locale leaves built-in model fields, authored labels and inventory d
 });
 
 test('Russian map, tasks and memory preserve user words matching a translated label',async t=>{
-  const browser=await webkit.launch();
+  const browser=await engine.launch();
   t.after(()=>browser.close());
   const page=await browser.newPage({viewport:{width:390,height:720}});
   page.setDefaultTimeout(2500);

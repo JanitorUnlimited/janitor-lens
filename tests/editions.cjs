@@ -2,7 +2,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs');
 const {resolve}=require('node:path');
-const {webkit}=require('playwright');
+const engine = require('./support/browser.cjs');
 const {integration}=require('./fixtures/integration.cjs');
 
 const relay='http://127.0.0.1:PORT/00000000-0000-4000-8000-000000000001/v1';
@@ -12,7 +12,7 @@ const editions=[
 ];
 
 test('both editions recognize their own relay and stop foreign traffic before WebKit or IPC',async t=>{
-  const browser=await webkit.launch();
+  const browser=await engine.launch();
   t.after(()=>browser.close());
   for (const edition of editions) {
     const page=await browser.newPage();
@@ -57,7 +57,7 @@ test('both editions recognize their own relay and stop foreign traffic before We
 });
 
 test('each edition identifies itself in chat and exposes only its own proxy to model assignment',async t=>{
-  const browser=await webkit.launch();
+  const browser=await engine.launch();
   t.after(()=>browser.close());
   for (const build of editions) {
     const page=await browser.newPage({locale:'ru-RU'});

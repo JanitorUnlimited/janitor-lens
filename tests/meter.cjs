@@ -2,10 +2,10 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { readFileSync } = require('node:fs');
 const { resolve } = require('node:path');
-const { webkit } = require('playwright');
+const engine = require('./support/browser.cjs');
 
 test('meter uses only saved conversation turns, refreshes from Janitor and isolates chats', async t => {
-  const browser = await webkit.launch();
+  const browser = await engine.launch();
   t.after(() => browser.close());
   const page = await browser.newPage();
   const errors = [];
@@ -59,7 +59,7 @@ test('meter uses only saved conversation turns, refreshes from Janitor and isola
 });
 
 test('touch and keyboard show the same read-only meter and respect global settings',async t=>{
-  const browser=await webkit.launch();
+  const browser=await engine.launch();
   t.after(()=>browser.close());
   const page=await browser.newPage({hasTouch:true,viewport:{width:360,height:640}});
   page.setDefaultTimeout(3000);

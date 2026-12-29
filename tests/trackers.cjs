@@ -1,10 +1,10 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {integration} = require('./fixtures/integration.cjs');
-const {webkit} = require('playwright');
+const engine = require('./support/browser.cjs');
 
 async function setup(t) {
-  const browser = await webkit.launch();
+  const browser = await engine.launch();
   t.after(()=>browser.close());
   const page = await browser.newPage({viewport:{width:670,height:740}});
   const errors = [];
@@ -57,6 +57,7 @@ async function setup(t) {
       if (command !== 'lens_fetch') return;
       forwarded.push(JSON.parse(args.body));
       if (JSON.parse(args.body).stream) {
+        window.streamId=args.id;
         const emit=content=>args.channel.send({data:btoa('data: '+JSON.stringify(
           {choices:[{index:0,delta:{content}}]})+'\n\n')});
         args.channel.send({status:200,contentType:'text/event-stream'});
@@ -82,7 +83,21 @@ async function setup(t) {
       window.cancelReply = new AbortController();
       const r=await fetch('https://api.rout.my/v1/chat/completions',{method:'POST',
         signal:cancelReply.signal,body:JSON.stringify({stream:true,messages:history})});
-      window.result = r.text().catch(e=>e.name);
+      // Read the SSE stream directly. Chromium's Response.text() maps a
+      // stream abort to TypeError and hides the bridge's actual DOMException.
+      window.result = (async()=>{
+        const reader=r.body.getReader(), decoder=new TextDecoder();
+        let text='';
+        for (;;) {
+          const {done,value}=await reader.read();
+          if (done) return text+decoder.decode();
+          text+=decoder.decode(value,{stream:true});
+        }
+      })().catch(e=>e.name);
+    };
+    window.stopReply = async ()=>{
+      cancelReply.abort();
+      return [await result,window.canceledId===streamId];
     };
     window.ask = async (history,response)=>{
       window.reply=response;
@@ -188,11 +203,11 @@ test('local scene state survives edits, switching replies and reload without cha
   await page.evaluate(h=>startReply(h),history);
   await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
   assert.equal(await card.count(),1);
-  assert.equal(await page.evaluate(()=>{ cancelReply.abort(); return result; }),'AbortError');
+  assert.deepEqual(await page.evaluate(()=>stopReply()),['AbortError',true]);
   // Regeneration masks this card until cancel or a confirmed replacement.
   await page.evaluate(h=>startReply(h),[user]);
   await card.waitFor({state:'detached'});
-  assert.equal(await page.evaluate(()=>{ cancelReply.abort(); return result; }),'AbortError');
+  assert.deepEqual(await page.evaluate(()=>stopReply()),['AbortError',true]);
   await card.getByText('Tower',{exact:true}).waitFor();
   await page.evaluate(h=>startReply(h),[user]);
   await card.waitFor({state:'detached'});

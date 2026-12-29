@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { resolve } = require('node:path');
-const { webkit } = require('playwright');
+const engine = require('./support/browser.cjs');
 
 const id = 'a01112ea-f736-434a-9e7d-a991421f5412';
 const tag = '{{image:' + id + '}}';
@@ -10,7 +10,7 @@ const base = '/hampter/chats/';
 // No call can leave the offline WebKit fixture. Test the same XHR transport
 // used by Janitor and make sure fetch can consume its own response unchanged.
 async function fixture(t,setup=()=>{}) {
-  const browser = await webkit.launch();
+  const browser = await engine.launch();
   t.after(() => browser.close());
   const page = await browser.newPage();
   const errors = [];

@@ -2,10 +2,10 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {resolve} = require('node:path');
-const {webkit} = require('playwright');
+const engine = require('./support/browser.cjs');
 
 test('Relationships, aliases, recall and originals share one editable draft',async t=>{
-  const browser = await webkit.launch();
+  const browser = await engine.launch();
   t.after(()=>browser.close());
   const page = await browser.newPage({viewport:{width:320,height:750}});
   page.setDefaultTimeout(3000);
@@ -111,7 +111,8 @@ test('Relationships, aliases, recall and originals share one editable draft',asy
   await control('#prevLinks').click();
   await fits();
   await control('#relationships button').first().click();
-  assert.ok(await control('[data-event=e0] [name=text]').isVisible());
+  // The scene editor is built lazily on the details element's toggle event.
+  await control('[data-event=e0] [name=text]').waitFor({state:'visible'});
   await page.evaluate(()=>{
     draft.wasArchiving = true;
     draft.canSave = true;

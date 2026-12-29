@@ -425,6 +425,20 @@ fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     Ok(menu)
 }
 
+fn handle_menu(app: &AppHandle, item: &str) {
+    if item.starts_with("tab-") || matches!(item, "lens-settings" | "chat-search" | "reload") {
+        if let Err(error) = browser::command(app, item) {
+            eprintln!("Could not open the tab ({error}).");
+        }
+    } else if matches!(item, "settings" | "janitor")
+        || (cfg!(not(feature = "public-build")) && item == "demo")
+    {
+        if let Err(error) = show_window(app, item) {
+            eprintln!("Could not open the window ({error}).");
+        }
+    }
+}
+
 fn main() {
     let context = tauri::generate_context!();
     CURRENT.verify(context.config());
@@ -469,19 +483,22 @@ fn main() {
         })
         .on_menu_event(|app, event| {
             let item = event.id().as_ref();
-            if item.starts_with("tab-")
-                || matches!(item, "lens-settings" | "chat-search" | "reload")
-            {
-                if let Err(error) = browser::command(app, item) {
-                    eprintln!("Could not open the tab ({error}).");
-                }
-            } else if matches!(item, "settings" | "janitor")
-                || (cfg!(not(feature = "public-build")) && item == "demo")
-            {
-                if let Err(error) = show_window(app, item) {
-                    eprintln!("Could not open the window ({error}).");
-                }
+            // Creating a WebView2 controller synchronously inside a menu event
+            // can deadlock. Queue creation after this handler has returned.
+            #[cfg(windows)]
+            if matches!(
+                item,
+                "tab-new" | "settings" | "demo" | "janitor" | "lens-settings"
+            ) {
+                let app = app.clone();
+                let item = item.to_owned();
+                tauri::async_runtime::spawn(async move {
+                    let handle = app.clone();
+                    let _ = app.run_on_main_thread(move || handle_menu(&handle, &item));
+                });
+                return;
             }
+            handle_menu(app, item);
         })
         .setup(|app| {
             let dir = CURRENT.data_directory(app.handle())?;

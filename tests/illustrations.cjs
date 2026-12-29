@@ -1,11 +1,11 @@
 const assert=require('node:assert/strict');
 const {test}=require('node:test');
-const {webkit}=require('playwright');
+const engine = require('./support/browser.cjs');
 const {integration}=require('./fixtures/integration.cjs');
 const init=integration();
 
 async function open(t,multiple=false) {
-  const browser=await webkit.launch();
+  const browser=await engine.launch();
   t.after(()=>browser.close());
   const page=await browser.newPage({viewport:{width:950,height:730}});
   const errors=[];

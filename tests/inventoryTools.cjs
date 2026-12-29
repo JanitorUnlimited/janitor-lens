@@ -2,10 +2,10 @@ const assert = require('node:assert/strict');
 const {test} = require('node:test');
 const {readFileSync} = require('node:fs');
 const {resolve} = require('node:path');
-const {webkit} = require('playwright');
+const engine = require('./support/browser.cjs');
 
 test('inventory and web lookups use the original provider and hide intermediate turns',async t=>{
-  const browser = await webkit.launch();
+  const browser = await engine.launch();
   t.after(()=>browser.close());
   const page = await browser.newPage();
   await page.route('**/*',route=>route.fulfill({contentType:'text/html',body:'offline'}));

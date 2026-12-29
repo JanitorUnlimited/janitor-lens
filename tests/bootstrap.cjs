@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { integration } = require('./fixtures/integration.cjs');
 const { test } = require('node:test');
-const { webkit } = require('playwright');
+const engine = require('./support/browser.cjs');
 
 const app=integration('window.currentHistory=()=>lensHistory.list().map(row=>row.text);');
 function native() {
@@ -16,7 +16,7 @@ function native() {
 }
 
 test('Janitor integration leaves intermediate documents alone, then starts when the site renders', async t => {
-  const browser = await webkit.launch();
+  const browser = await engine.launch();
   t.after(() => browser.close());
   const page = await browser.newPage();
   const errors = [];
@@ -34,7 +34,7 @@ test('Janitor integration leaves intermediate documents alone, then starts when 
 });
 
 test('direct chats capture the first deferred script request via fetch and XHR, exactly once', async t => {
-  const browser = await webkit.launch();
+  const browser = await engine.launch();
   t.after(() => browser.close());
   const page = await browser.newPage();
   const errors=[];

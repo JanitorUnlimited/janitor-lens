@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { resolve } = require('node:path');
-const { webkit } = require('playwright');
+const engine = require('./support/browser.cjs');
 
 const chat = `<div data-chat-header="true"><div class="_headerGrid_x_1">
 <div><button class="_desktopBackBtn_x_2">‹<span class="_desktopBackLabel_x_3">Back</span></button></div>
@@ -11,7 +11,7 @@ A character with a very long name that needs to be truncated without ever coveri
 </span></div></div>`;
 
 async function fixture(t,options={}) {
-  const browser = await webkit.launch();
+  const browser = await engine.launch();
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport:{width:1180,height:800},...options });
   const errors = [];

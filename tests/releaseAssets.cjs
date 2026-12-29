@@ -6,6 +6,7 @@ const os = require('node:os');
 const {execFileSync} = require('node:child_process');
 const {prepareUpdates,takeSigningCredentials} = require('../scripts/release-assets.cjs');
 
+const windows = require('../scripts/windows-target.cjs');
 const version = '1.2.3-rc.5';
 const fakeConfig = pubkey => ({
   productName:'Lens', identifier:'app.janitorlens.client',
@@ -36,7 +37,7 @@ test('a build cannot leak updater credentials and resolves only supported target
   assert.equal(zipName('Lens',version,'arm64'),'Lens-'+version+'-macOS-arm64.zip');
 });
 
-test('release preflight rejects Dev, unsafe paths, loose permissions and mismatched keys',t=>{
+test('release preflight rejects Dev, unsafe paths, loose permissions and mismatched keys',{skip:process.platform==='win32'},t=>{
   const {env,key,dir} = fixture(t);
   const config = fakeConfig('public');
   const prepare = (overrides={}) => prepareUpdates(config,version,{...env,...overrides});
@@ -55,6 +56,29 @@ test('release preflight rejects Dev, unsafe paths, loose permissions and mismatc
   assert.throws(()=>prepare(),/bind the version/);
 });
 
+function fixtureNSIS() {
+  const bytes = Buffer.alloc(512);
+  bytes.write('MZ');
+  bytes.writeUInt32LE(128,60);
+  bytes.write('PE',128);
+  bytes.writeUInt16LE(0x14c,132);
+  bytes.write('NullsoftInst',256);
+  return bytes;
+}
+
+test('Windows release requires an NSIS installer with the reviewed architecture and commit',()=>{
+  assert.equal(windows.setupName('Lens',version),'Lens-'+version+'-Windows-x86_64-setup.exe');
+  const exe = fixtureNSIS();
+  assert.throws(()=>windows.installerInfo(exe,version,'main'));
+  const commit = 'a'.repeat(40);
+  assert.equal(windows.installerInfo(exe,version,commit).target,'x86_64-pc-windows-msvc');
+  const other = Buffer.from(exe);
+  other.writeUInt16LE(0xaa64,132);
+  assert.throws(()=>windows.installerInfo(other,version,commit),/architecture/);
+  assert.throws(()=>windows.installerInfo(exe.subarray(0,160),version,commit),/NSIS/);
+  assert.throws(()=>windows.installerInfo(Buffer.alloc(1),version,commit));
+});
+
 test('signed tarball contains only Lens.app and latest.json targets the correct architecture',
   {skip:process.platform !== 'darwin'}, t=>{
     const {dir,key,env} = fixture(t);
@@ -71,12 +95,18 @@ test('signed tarball contains only Lens.app and latest.json targets the correct 
     const config = fakeConfig(fs.readFileSync(key+'.pub','utf8').trim());
     const create = () => prepareUpdates(config,version,{...env,LENS_RELEASE_NOTES:'Test notes'});
     const bundles = ['arm64','x86_64'].map(arch=>({arch,bundle}));
-    create()(bundles,dist);
+    const commit='a'.repeat(40);
+    const setup=windows.setupName('Lens',version);
+    const fileName=path.join(dist,setup);
+    const exe=fixtureNSIS();
+    fs.writeFileSync(fileName,exe);
+    fs.writeFileSync(fileName+'.json',JSON.stringify(windows.installerInfo(exe,version,commit)));
+    create()(bundles,dist,commit);
     for (const [arch,target] of [['arm64','darwin-aarch64'],['x86_64','darwin-x86_64']]) {
       const manifest = JSON.parse(fs.readFileSync(path.join(dist,'latest.json')));
       assert.equal(manifest.version,version);
       assert.equal(manifest.notes,'Test notes');
-      assert.deepEqual(Object.keys(manifest.platforms),['darwin-aarch64','darwin-x86_64']);
+      assert.deepEqual(Object.keys(manifest.platforms),['darwin-aarch64','darwin-x86_64','windows-x86_64']);
       const name = 'Lens-' + version + '-macOS-' + arch + '.app.tar.gz';
       const file = path.join(dist,name);
       const published = manifest.platforms[target];
@@ -87,12 +117,20 @@ test('signed tarball contains only Lens.app and latest.json targets the correct 
       assert.deepEqual(entries,['Lens.app/','Lens.app/Contents/','Lens.app/Contents/MacOS/','Lens.app/Contents/MacOS/lens']);
     }
     const stale = fs.readFileSync(path.join(dist,'latest.json'),'utf8');
-    assert.throws(()=>create()([bundles[0],bundles[0]],dist),/Missing Lens bundle/);
+    const win=JSON.parse(stale).platforms['windows-x86_64'];
+    assert.equal(win.url,'https://github.com/example/project/releases/download/v'+version+'/'+setup);
+    assert.equal(win.signature,fs.readFileSync(fileName+'.sig','utf8').trim());
+    assert.deepEqual(fs.readFileSync(fileName),exe);
+    assert.throws(()=>create()(bundles,dist,'b'.repeat(40)),/does not match/);
+    fs.appendFileSync(fileName,'modified');
+    assert.throws(()=>create()(bundles,dist,commit),/does not match/);
+    fs.writeFileSync(fileName,exe);
+    assert.throws(()=>create()([bundles[0],bundles[0]],dist,commit),/Missing Lens bundle/);
     assert.equal(fs.readFileSync(path.join(dist,'latest.json'),'utf8'),stale);
     makeKey(key+'2');
     fs.renameSync(key+'2',key);
     fs.chmodSync(key,0o600);
-    assert.throws(()=>create()(bundles,dist),/different key/);
+    assert.throws(()=>create()(bundles,dist,commit),/different key/);
     assert.equal(fs.readFileSync(path.join(dist,'latest.json'),'utf8'),stale);
     assert.ok(!fs.readdirSync(dist).some(file=>file.startsWith('.update-')));
   });

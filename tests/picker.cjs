@@ -1,10 +1,10 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { test } = require('node:test');
-const { webkit } = require('playwright');
+const engine = require('./support/browser.cjs');
 
 test('model picker stays inside Janitor settings, filters and discards stale catalogs', async t => {
-  const browser = await webkit.launch();
+  const browser = await engine.launch();
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 410, height: 520 } });
   const errors = [];
@@ -87,7 +87,7 @@ test('model picker stays inside Janitor settings, filters and discards stale cat
 });
 
 test('model picker presents capabilities, keeps IDs intact and supports saved favorites in a settings dialog', async t => {
-  const browser = await webkit.launch();
+  const browser = await engine.launch();
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport:{width:375,height:525} });
   const errors = [];

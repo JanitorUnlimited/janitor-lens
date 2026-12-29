@@ -14,7 +14,11 @@ concurrency:
 
 jobs:
   windows:
-    name: Windows x64
+    name: Windows x64 · ${{ matrix.stage }}
+    strategy:
+      fail-fast: false
+      matrix:
+        stage: [test, package]
     runs-on: windows-2025
     timeout-minutes: 45
     env:
@@ -38,15 +42,38 @@ jobs:
           npm ci
       - name: Check licenses
         run: npm run notices:check
-      - name: Test Lens
-        run: cargo test --locked --manifest-path src-tauri/Cargo.toml --features public-build
-      - name: Test Lens Dev
-        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - name: Restore compiled dependencies
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: src-tauri/target
+          key: win64-v1-${{ matrix.stage }}-${{ hashFiles('src-tauri/Cargo.lock', 'src-tauri/Cargo.toml') }}
+      - name: Test both editions
+        if: matrix.stage == 'test'
+        shell: bash
+        run: |
+          cargo test --locked --manifest-path src-tauri/Cargo.toml --features public-build
+          cargo test --locked --manifest-path src-tauri/Cargo.toml
       - name: Package per-user installer
+        if: matrix.stage == 'package'
         run: npm run build:windows
+      - name: Cache compiled dependencies for this lockfile
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: src-tauri/target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - name: Test the UI on Chromium
+        if: matrix.stage == 'test'
+        shell: bash
+        run: |
+          npx playwright install chromium --only-shell
+          npm run test:ui
       - name: Check installation, first launch and upgrade on a clean machine
+        if: matrix.stage == 'package'
         run: ./scripts/smoke-windows.ps1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.stage == 'package'
         with:
           name: Lens-Windows-x86_64-${{ github.sha }}
           path: |
