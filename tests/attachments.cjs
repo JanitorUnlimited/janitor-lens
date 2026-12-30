@@ -32,6 +32,7 @@ async function fixture(t,setup=()=>{}) {
     window.xhr = new XMLHttpRequest();
   });
   await page.evaluate(setup);
+  await page.addScriptTag({path:resolve(__dirname, '../src-tauri/scripts/chatIdentity.js')});
   await page.addScriptTag({path:resolve(__dirname, '../src-tauri/scripts/attachments.js')});
   return {
     events: () => page.evaluate(() => observations),
@@ -70,6 +71,14 @@ test('XHR observations attach old markers to the right conversation and its fork
   assert.deepEqual(await f.events(),['123','456'].map(idOfChat=>({
     type:'history',chat:{id:idOfChat,title:'Alice'},files:[id]
   })));
+});
+
+test('attachment labels keep named chats and otherwise use the character chat name',async t=>{
+  const f=await fixture(t);
+  const payload={character:{name:'Long card title',chat_name:'Alice'},chatMessages:[{message:tag}]};
+  await f.request('GET','123',{...payload,chat:{id:123,name:'Our trip'}});
+  await f.request('GET','456',{...payload,chat:{id:456}});
+  assert.deepEqual((await f.events()).map(e=>e.chat.title),['Our trip','Alice']);
 });
 
 test('only completed chat deletions and the server-confirmed subset of a batch are released', async t => {

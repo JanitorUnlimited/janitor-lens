@@ -62,7 +62,7 @@ async function open(t) {
     }};
     window.run=id=>fetch('/hampter/chats/123/messages/'+id,{method:'DELETE'}).then(r=>r.status,e=>e.name);
   });
-  for (const name of ['attachments','memorySource','memoryArchive','memoryGraph','memorySchedule','story','memoryJournal','memoryChanges']) {
+  for (const name of ['chatIdentity','attachments','memorySource','memoryArchive','memoryGraph','memorySchedule','story','memoryJournal','memoryChanges']) {
     await page.addScriptTag({path:resolve(__dirname,'../src-tauri/scripts/'+name+'.js')});
   }
   return {page,sent,dialog:page.locator('[data-lens-memory-change] dialog')};

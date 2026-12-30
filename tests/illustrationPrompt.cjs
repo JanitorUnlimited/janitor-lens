@@ -6,7 +6,7 @@ const {webcrypto} = require('node:crypto');
 
 // Exercise the actual archive cleaner, memory scope and graph ranking.
 // Only the chat store, tracker snapshots and transport are fixtures.
-const scripts=['memoryArchive','memoryGraph','memoryRecall','illustrationPrompt']
+const scripts=['chatIdentity','memoryArchive','memoryGraph','memoryRecall','illustrationPrompt']
   .map(name=>readFileSync(resolve(__dirname,'../src-tauri/scripts/'+name+'.js'),'utf8')).join('\n');
 
 function fixture() {
@@ -221,6 +221,25 @@ test('Explicit sources require the same path and variant, retain story order, an
   await assert.rejects(f.write({selected}),/selected message changed/);
   await assert.rejects(f.draw('Map',{selected}),/selected message changed/);
   assert.equal(f.sends.length+f.renders.length,1);
+});
+
+test('Chat name wins over the card title, with a fallback for unnamed bots and no title-based cache keys',async()=>{
+  const f=fixture(), row=f.options.row, selected=[row];
+  const character={id:71,name:'Long card title',chat_name:'  Lin  ',display_name:'Public label'};
+  f.store={chatInfo:{chat:{id:123,name:'A named conversation',character}}};
+  const preview=f.api.sources('123',row,selected);
+  assert.equal(preview.cards[0].name,'Lin');
+  character.name='Renamed card';
+  await f.write({selected,scenePreview:preview,appearances:[{id:'71',role:'character',description:'Red hair.'}]});
+  const {story}=f.input();
+  assert.equal(story.characters[0].name,'Lin');
+  assert.equal(story.scene[0].speaker,'Lin');
+  assert.doesNotMatch(JSON.stringify(story),/Long card title|Public label|Renamed card|named conversation/);
+  character.chat_name='   ';
+  assert.equal(f.api.sources('123',row,selected).cards[0].name,'Renamed card');
+  character.chatName='Lee';
+  assert.equal(f.api.sources('123',row,selected).cards[0].name,'Lee');
+  await assert.rejects(f.write({selected,scenePreview:preview}),/details changed/);
 });
 
 test('A single selected turn uses bounded earlier context, without unrelated messages or future personas',async()=>{

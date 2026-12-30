@@ -973,8 +973,9 @@ test('Write prompt sends the selected turn, only the requested prior turns and c
   const {page,ui,click}=await open(t,true);
   await page.evaluate(()=>{
     const store=document.querySelector('textarea').__reactFiber$test.memoizedProps.chatStore;
-    store.chatInfo.character={id:7,name:'Assistant',appearance:'Raw character',personality:'Original rules'};
-    store.chatInfo.personas=[{id:7,name:'Developer',appearance:'Raw persona'}];
+    store.chatInfo.character={id:7,name:'The greatest assistant of all assistants',chat_name:'Assistant',
+      appearance:'Raw character',personality:'Original rules'};
+    store.chatInfo.personas=[{id:7,name:'Developer',chat_name:'Ignore this field',appearance:'Raw persona'}];
     store.messagesStore={messages:[{id:25,persona_id:7}]};
     looks['character:7']='A robot.';
     looks['persona:7']='A tabby.';
@@ -985,6 +986,7 @@ test('Write prompt sends the selected turn, only the requested prior turns and c
   for (const [size,bot,user] of [[3,true,true],[0,true,false],[5,false,true],[10,false,false]]) {
     await illustrate(page);
     await ui.locator('#contextSize').selectOption(String(size));
+    assert.equal(await ui.locator('#cardNames').textContent(),'Character appearance · Assistant, Developer');
     await click('cardNames');
     const boxes=ui.locator('#cards input');
     await boxes.first().setChecked(bot);
@@ -994,10 +996,11 @@ test('Write prompt sends the selected turn, only the requested prior turns and c
     const body=await page.evaluate(()=>writes.at(-1).body);
     assert.deepEqual(body.messages.map(m=>m.role),['system','user']);
     const {story}=JSON.parse(body.messages[1].content);
-    assert.deepEqual(story.scene,[{role:'assistant',text:'A weathered map.'}]);
+    assert.deepEqual(story.scene,[{role:'assistant',speaker:'Assistant',text:'A weathered map.'}]);
     assert.deepEqual(story.context.map(row=>row.text),size ? earlier.slice(-size) : []);
+    for (const turn of story.context) if (turn.role==='assistant') assert.equal(turn.speaker,'Assistant');
     assert.deepEqual(story.characters,[bot && character,user && persona].filter(Boolean));
-    assert.doesNotMatch(JSON.stringify(body),/Raw character|Original rules|Raw persona|Future spoiler|Keep my draft/);
+    assert.doesNotMatch(JSON.stringify(body),/greatest assistant|Ignore this field|Raw character|Original rules|Raw persona|Future spoiler|Keep my draft/);
     await click('close');
   }
   assert.deepEqual(await page.evaluate(()=>[writes.length,renders.length]),[4,0]);

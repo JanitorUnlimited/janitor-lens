@@ -20,7 +20,7 @@ async function open(t) {
     window.requests = [];
     window.writes = [];
     window.chat = {
-      chatStore:{chatInfo:{chat:current,character:{name:'Sam'},personas:[{id:7,name:'Alex'}]}},
+      chatStore:{chatInfo:{chat:current,character:{name:'Long card title',chat_name:'Sam'},personas:[{id:7,name:'Alex'}]}},
       settingsStore:{endpoints:{api:{chat:{view:async()=>({chat:structuredClone(server)})}}}},
       userStore:{config:{api:'openai',open_ai_mode:'proxy',selectedProxyConfigId:'b',proxyConfigurations:[
         {id:'a',apiUrl:'https://example.test/v1',apiKey:'other',model:'other'},
@@ -144,7 +144,7 @@ test('Memory generates a draft for new turns, saves only prose and coverage, the
   const request = await page.evaluate(()=>requests[0]);
   assert.equal(request.model,'story-model');
   assert.match(request.messages[0].content,/Write in third person/);
-  assert.doesNotMatch(JSON.stringify(request),/Already covered|excluded turn|image:|lens_state|inventory_search/);
+  assert.doesNotMatch(JSON.stringify(request),/Long card title|Already covered|excluded turn|image:|lens_state|inventory_search/);
   const {previous,turns}=JSON.parse(request.messages[1].content);
   assert.equal(previous,'A previous scene.');
   assert.equal(turns.length,3);
@@ -434,6 +434,13 @@ test('archived scenes retain their selected sources and tracker changes; search 
   const saved = await page.evaluate(()=>({archive:JSON.parse(localStorage.archive),writes}));
   const [id] = Object.keys(saved.archive);
   assert.deepEqual(saved.archive[id].rows.map(r=>r.id),['2','3']);
+  assert.deepEqual(saved.archive[id].rows.map(r=>r.speaker),['Alex','Sam']);
+  // Simulate an archive saved before the chat-name fix.
+  await page.evaluate(id=>{
+    const archive=JSON.parse(localStorage.archive);
+    archive[id].rows[1].speaker='Long card title';
+    localStorage.archive=JSON.stringify(archive);
+  },id);
   assert.doesNotMatch(JSON.stringify(saved.archive),/image:|Already covered|excluded turn|Later that evening/);
   assert.deepEqual(saved.writes,[{summary:'A previous scene.\n\nThey reached an agreement.',summary_chat_id:3}]);
   await page.reload();
@@ -442,6 +449,7 @@ test('archived scenes retain their selected sources and tracker changes; search 
   await panel.locator('[data-sources]').click();
   await panel.getByText('Local archive').waitFor();
   assert.match(await panel.locator('.inspection').innerText(),/We arrive.*Attachment omitted/);
+  assert.match(await panel.locator('.inspection').innerText(),/Sam · 3/);
   await panel.locator('[data-changes]').click();
   await panel.getByText('Location',{exact:true}).last().waitFor();
   assert.match(await panel.locator('.inspection').innerText(),/→ Market/);
@@ -477,6 +485,8 @@ test('archived scenes retain their selected sources and tracker changes; search 
   assert.equal(final.tool_choice,'none');
   const result = JSON.parse(final.messages.at(-1).content);
   assert.deepEqual(result.turns.map(r=>r.id),['2','3']);
+  assert.deepEqual(result.turns.map(r=>r.speaker),['Alex','Sam']);
+  assert.equal(await page.evaluate(id=>JSON.parse(localStorage.archive)[id].rows[1].speaker,id),'Long card title');
   assert.doesNotMatch(JSON.stringify(result),/key|image:|excluded turn/);
   assert.match(trace.answer,/He agreed/);
   assert.doesNotMatch(trace.answer,/lens_state|memory_read|We arrive/);

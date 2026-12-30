@@ -138,7 +138,7 @@ const lensMemoryRecall = (() => {
       const e = readable.get(args.event);
       if (source.rows[0].id!==e.from || source.rows.at(-1).id!==e.to) return {error:'Scene unavailable.'};
       stats.reads++;
-      return excerpt(e.id,source.rows,args.query,Math.min(budget,12000));
+      return excerpt(e.id,lensMemoryArchive.speakers(chat,source.rows),args.query,Math.min(budget,12000));
     }));
     return list;
   }

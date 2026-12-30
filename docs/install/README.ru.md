@@ -2,7 +2,7 @@
 
 [Lens для JanitorAI](../../README.ru.md) · [In English](README.md) · [Руководство (EN)](../guide/README.md) · [Приватность и безопасность](../privacy/README.ru.md)
 
-Для первой установки откройте раздел **Assets** на странице [Lens 0.6.4 для macOS](https://github.com/JanitorUnlimited/janitor-lens/releases/tag/v0.6.4) или [Lens 0.6.2 для Windows и Linux](https://github.com/JanitorUnlimited/janitor-lens/releases/tag/v0.6.2).
+Для первой установки откройте раздел **Assets** на странице [Lens 0.6.5 для macOS](https://github.com/JanitorUnlimited/janitor-lens/releases/tag/v0.6.5) или [Lens 0.6.2 для Windows и Linux](https://github.com/JanitorUnlimited/janitor-lens/releases/tag/v0.6.2).
 
 Пока последний выпуск доступен только на macOS, в Windows и Linux возможна ошибка проверки обновлений. Можно продолжать пользоваться версией 0.6.2.
 
@@ -57,7 +57,7 @@ chmod +x Lens-0.6.2-Linux-x86_64.AppImage
 
 ### Какой файл скачать
 
-В меню ** → Об этом Mac** посмотрите, [какой у вас процессор](https://support.apple.com/ru-ru/116943). На [странице Lens 0.6.4](https://github.com/JanitorUnlimited/janitor-lens/releases/tag/v0.6.4) раскройте **Assets** и выберите ZIP для своего Mac.
+В меню ** → Об этом Mac** посмотрите, [какой у вас процессор](https://support.apple.com/ru-ru/116943). На [странице Lens 0.6.5](https://github.com/JanitorUnlimited/janitor-lens/releases/tag/v0.6.5) раскройте **Assets** и выберите ZIP для своего Mac.
 
 | В окне «Об этом Mac» | Окончание имени файла |
 |---|---|

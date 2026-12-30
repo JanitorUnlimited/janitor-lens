@@ -216,7 +216,7 @@ function lensAttachmentChat() {
       for (const file of messageFiles(rows,chatId)) files.add(file);
     }
     if (!files.size) return;
-    const title = data?.chat?.name || data?.character?.name || '';
+    const title = data?.chat?.name || lensCharacterName(data?.character ?? data?.chat?.character) || '';
     const chat = {id:chatId, title:typeof title === 'string' ? title.slice(0,160) : ''};
     return reportFiles(target,chat,[...files]);
   }

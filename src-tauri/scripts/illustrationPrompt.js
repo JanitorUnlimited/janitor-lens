@@ -102,7 +102,8 @@ Return a single self-contained image prompt without commentary.`;
     function add(role,profile,sourceId,optional=false) {
       if (!profile || profile.deleted || profile.is_deleted) return;
       if (sourceId==null || !/^[\w-]{1,128}$/.test(String(sourceId))) return;
-      cards.push({role,id:String(sourceId),optional,name:typeof profile.name==='string' ? clip(profile.name,128) : ''});
+      const name=role==='character' ? lensCharacterName(profile) : profile.name;
+      cards.push({role,id:String(sourceId),optional,name:typeof name==='string' ? clip(name,128) : ''});
     }
     const character=info.character ?? info.chat.character;
     add('character',character,character?.id ?? info.chat.character_id ?? info.chat.characterId);
@@ -181,7 +182,9 @@ Return a single self-contained image prompt without commentary.`;
     try {
       for (const r of lensMemorySource.current(chat)?.turns(true) || []) names.set(r.id,r.speaker);
     } catch { /* Optional display names can be unavailable during a page load. */ }
-    const describe=(r,limit)=>({role:r.role,speaker:names.get(r.id),text:clip(clean(r.text),limit)});
+    const bot=cards.find(card=>card.role==='character')?.name;
+    const describe=(r,limit)=>({role:r.role,speaker:r.role==='assistant' && bot ? bot : names.get(r.id),
+      text:clip(clean(r.text),limit)});
     const characters=[];
     for (const {role,id,name} of cards) {
       const description=appearances?.find(c=>c.role===role && c.id===id)?.description;

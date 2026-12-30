@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const {test} = require('node:test');
 const {readFileSync} = require('node:fs');
 const {resolve} = require('node:path');
-const sources = ['memoryArchive','memoryGraph','memorySchedule','story','memoryRecall','inventoryTools'].map(name=>
+const sources = ['chatIdentity','memoryArchive','memoryGraph','memorySchedule','story','memoryRecall','inventoryTools'].map(name=>
   readFileSync(resolve(__dirname,'../src-tauri/scripts/'+name+'.js'),'utf8')).join('\n');
 
 function fixture() {
@@ -32,8 +32,8 @@ function fixture() {
     return {rows:[{id:'10',role:'assistant',key:'private key',text:'Here is your <think>hidden</think>hat.'},
       {id:'14',role:'user',text:'Thanks. {{file:private}}'}]};
   };
-  const names = ['window','lensHistory','lensAttachmentChat','lensContext','lensTrackers'];
-  const deps = [{__TAURI_INTERNALS__:{invoke}},history,()=>({id:state.chat}),{read:()=>state}, {
+  const names = ['window','lensHistory','lensAttachmentChat','lensContext','lensModelRoutes','lensTrackers'];
+  const deps = [{__TAURI_INTERNALS__:{invoke}},history,()=>({id:state.chat}),{read:()=>state},{chatStoreFor:()=>state.store}, {
     settings:()=>({fields:[{id:'location',name:'Location'}]}),snapshots:async()=>state.snapshots
   }];
   Object.assign(state,Function(...names,sources+'\nreturn {recall:lensMemoryRecall,runner:lensToolManager,archive:lensMemoryArchive}').apply(null,deps));
@@ -50,6 +50,21 @@ function fixture() {
   };
   return state;
 }
+
+test('old title labels resolve only for the current bot, preserving user and historical speakers',()=>{
+  const f=fixture(), name='Long card title'.repeat(12), title=name.slice(0,128);
+  f.store={chatInfo:{chat:{id:123},character:{name,chat_name:'Al'}}};
+  const rows=[
+    {role:'assistant',speaker:title,text:name},
+    {role:'user',speaker:title,text:'Hi'},
+    {role:'assistant',speaker:'Old nickname',text:'Hi'}
+  ];
+  assert.equal(f.archive.speakers('456',rows),rows);
+  const corrected=f.archive.speakers('123',rows);
+  assert.deepEqual(corrected.map(r=>r.speaker),['Al',title,'Old nickname']);
+  assert.equal(corrected[0].text,name);
+  assert.equal(rows[0].speaker,title);
+});
 
 test('disabled and unconfirmed journals leave input intact and offer no tools',async()=>{
   for (const patch of [{recall:false},{through:'15'},{remote:'Old summary'}]) {

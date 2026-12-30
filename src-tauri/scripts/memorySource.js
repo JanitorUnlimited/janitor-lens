@@ -108,7 +108,8 @@ const lensMemorySource = (() => {
       lensContext.ensureResolved?.(prefs);
       const {excluded} = prefs;
       const rows = [], seen = new Set();
-      const {character,personas} = this.store.chatStore.chatInfo;
+      const {character,chat,personas} = this.store.chatStore.chatInfo;
+      const bot = lensCharacterName(character ?? chat.character);
       const names = new Map((personas || []).map(p=>[String(p.id),p.name]));
       // The summary queue can omit turns that Janitor has already covered.
       // Rewrites need the original, loaded messages on this branch.
@@ -126,7 +127,7 @@ const lensMemorySource = (() => {
         if (seen.has(id) || typeof m.message !== 'string') throw new Error(tr('Reload the chat to refresh its history.'));
         seen.add(id);
         // Never retroactively apply the current persona to older turns.
-        const speaker = m.is_bot ? character?.name : names.get(String(m.persona_id ?? m.metadata?.persona_id));
+        const speaker = m.is_bot ? bot : names.get(String(m.persona_id ?? m.metadata?.persona_id));
         rows.push({id,role:m.is_bot ? 'assistant' : 'user',text:m.message,
           speaker:typeof speaker === 'string' ? speaker.slice(0,128) : undefined});
       }

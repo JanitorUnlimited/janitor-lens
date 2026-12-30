@@ -41,6 +41,7 @@ pub fn site_path(path: &str) -> &str {
 fn integration() -> String {
     let observer = crate::attachments::observer_script();
     let source = [
+        include_str!("../scripts/chatIdentity.js"),
         &observer,
         include_str!("../scripts/features.js"),
         include_str!("../scripts/feedback.js"),

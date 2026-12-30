@@ -60,6 +60,7 @@ async function open(t) {
       });
     };
   });
+  await page.addScriptTag({path:resolve(__dirname,'../src-tauri/scripts/chatIdentity.js')});
   await page.addScriptTag({path:resolve(__dirname,'../src-tauri/scripts/attachments.js')});
   return {
     page,sent,log:()=>page.evaluate(()=>log),reply:next=>{result=next;},

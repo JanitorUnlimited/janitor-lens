@@ -7,6 +7,18 @@ const lensMemoryArchive = (() => {
     .replace(/\{\{(?:image|file):[^{}]*\}\}/gi,'[Attachment omitted]');
   const ref = async row => ({id:row.id,key:await lensTrackers.fingerprint(row)});
 
+  // Older archives used the first 128 characters of the card title. Correct
+  // only that exact bot label on read, preserving historical names and text.
+  function speakers(chat,rows) {
+    const info = lensModelRoutes.chatStoreFor(chat)?.chatInfo;
+    if (String(info?.chat?.id)!==chat) return rows;
+    const character = info.character ?? info.chat.character;
+    const title = typeof character?.name==='string' && character.name.slice(0,128);
+    const name = lensCharacterName(character);
+    if (!title || !name || title===name) return rows;
+    return rows.map(row=>row.role==='assistant' && row.speaker===title ? {...row,speaker:name} : row);
+  }
+
   async function capture(event,history,expected) {
     const start = history.findIndex(r=>r.id===event.from);
     const end = history.findIndex(r=>r.id===event.to);
@@ -87,8 +99,8 @@ const lensMemoryArchive = (() => {
     const rows = source.rows.filter(row=>!excluded.has(row.id));
     const prior = excluded.has(source.prior?.id) ? undefined : source.prior;
     if (!rows.length) throw new Error(tr('These messages are excluded from context.'));
-    return {origin:saved?'archive':'live',rows,changes:await changes(chat,{prior,rows})};
+    return {origin:saved?'archive':'live',rows:saved?speakers(chat,rows):rows,changes:await changes(chat,{prior,rows})};
   }
 
-  return {clean,prepare,range,inspect};
+  return {clean,prepare,range,inspect,speakers};
 })();
