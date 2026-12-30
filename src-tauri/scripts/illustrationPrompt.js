@@ -86,34 +86,37 @@ Return a single self-contained image prompt without commentary.`;
     return selected;
   }
 
-  // Only public descriptions and the user's own persona description are
-  // eligible. Never serialize a whole card, definition, scenario or prompt.
+  function selectedPersonaId(info) {
+    const list=Array.isArray(info.personas) ? info.personas : [];
+    return info.chat.persona_id ?? info.chat.personaId ?? info.chat.persona?.id ??
+      list.find(p=>p?.is_default)?.id ?? (list.length===1 ? list[0]?.id : null);
+  }
+
+  // Preview identities only. The prompt writer must never fall back to
+  // a raw profile field when a description is missing or unchecked.
   function characters(chat,turns,prior) {
     const store=lensModelRoutes.chatStoreFor?.(chat);
     const info=store?.chatInfo;
     if (String(info?.chat?.id)!==chat) return [];
     const cards=[];
-    function add(role,profile) {
-      if (!profile || profile.hidden || profile.is_hidden || profile.is_visible===false || profile.deleted || profile.is_deleted ||
-          profile.description_hidden || profile.hide_description ||
-          (role==='character' && (profile.is_private || profile.is_public===false || profile.visibility==='private'))) return;
-      const field=[profile.appearance,profile.physical_appearance,profile.description,profile.bio]
-        .find(s=>typeof s==='string' && s.trim());
-      const description=field && clip(clean(field),2400);
-      if (description) cards.push({role,name:typeof profile.name==='string' ? clip(profile.name,128) : '',description});
+    function add(role,profile,sourceId,optional=false) {
+      if (!profile || profile.deleted || profile.is_deleted) return;
+      if (sourceId==null || !/^[\w-]{1,128}$/.test(String(sourceId))) return;
+      cards.push({role,id:String(sourceId),optional,name:typeof profile.name==='string' ? clip(profile.name,128) : ''});
     }
-    add('character',info.character ?? info.chat.character);
-    const ids=new Set(turns.filter(r=>r.role==='user').map(r=>r.id));
-    if (!ids.size) {
+    const character=info.character ?? info.chat.character;
+    add('character',character,character?.id ?? info.chat.character_id ?? info.chat.characterId);
+    const speakers=turns.filter(r=>r.role==='user');
+    if (!speakers.length) {
       const user=prior.findLast(r=>r.role==='user');
-      if (user) ids.add(user.id);
+      if (user) speakers.push(user);
     }
     // Match message IDs, not names. A chat's currently selected persona
     // can differ from the persona speaking in an earlier scene.
     const messages=store.messagesStore?.messages ?? store.summaryStore?.messagesToConsider;
-    if (!ids.size || !Array.isArray(messages)) return cards;
-    const users=new Set();
-    for (const entry of messages) {
+    const ids=new Set(speakers.filter(r=>!r.personaId).map(r=>r.id));
+    const users=new Set(speakers.map(r=>r.personaId).filter(Boolean));
+    for (const entry of ids.size && Array.isArray(messages) ? messages : []) {
       for (const m of Array.isArray(entry) ? entry : [entry]) {
         if (!m || !ids.has(String(m.id)) || m.is_bot || m.deleted || m.is_deleted ||
             (m.chat_id!=null && String(m.chat_id)!==chat)) continue;
@@ -122,11 +125,19 @@ Return a single self-contained image prompt without commentary.`;
       }
     }
     const personas=Array.isArray(info.personas) ? info.personas : [];
+    // Older turns may lack persona IDs. Offer the current persona as an
+    // explicit choice without assuming it spoke those lines.
+    const optional=!users.size && lensHistory.list().at(-1)!==turns.at(-1);
+    if (!users.size) {
+      const id=selectedPersonaId(info);
+      if (id!=null) users.add(String(id));
+    }
     for (const id of users) {
       const persona=personas.find(p=>String(p?.id)===id) ??
         (String(info.chat.persona?.id)===id ? info.chat.persona : null);
-      add('persona',persona);
+      add('persona',persona,id,optional);
     }
+
     return cards;
   }
 
@@ -147,7 +158,7 @@ Return a single self-contained image prompt without commentary.`;
     return {prefs,rows,turns,context,cards:characters(chat,turns,prior)};
   }
 
-  async function scene(chat,row,selection,selected,contextSize,preview,omitCards) {
+  async function scene(chat,row,selection,selected,contextSize,preview,appearances) {
     const {prefs,rows,turns,context,cards}=sources(chat,row,selected,contextSize);
     if (preview && (preview.context.length!==context.length || preview.context.some((r,i)=>r!==context[i]) ||
         JSON.stringify(preview.cards)!==JSON.stringify(cards))) throw new Error(t('Scene details changed. Review them and try again.'));
@@ -171,8 +182,13 @@ Return a single self-contained image prompt without commentary.`;
       for (const r of lensMemorySource.current(chat)?.turns(true) || []) names.set(r.id,r.speaker);
     } catch { /* Optional display names can be unavailable during a page load. */ }
     const describe=(r,limit)=>({role:r.role,speaker:names.get(r.id),text:clip(clean(r.text),limit)});
+    const characters=[];
+    for (const {role,id,name} of cards) {
+      const description=appearances?.find(c=>c.role===role && c.id===id)?.description;
+      if (description) characters.push({role,name,description});
+    }
     const result={scene:turns.map(r=>describe(r,16000)),context:context.map(r=>describe(r,4000)),
-      state,focus:selection || undefined,characters:cards.filter((_,i)=>!omitCards?.has(i))};
+      state,focus:selection || undefined,characters};
     // Use only dated, branch-safe scenes that have ended before this moment.
     // The global summary and today's graph may contain future developments.
     const journal=memory && await lensMemoryRecall.load(chat);
@@ -248,7 +264,7 @@ Return a single self-contained image prompt without commentary.`;
   }
 
   async function write({chat,row,selection,selected,request,subject,preset,aspect,settings,previousPrompt,
-                        contextSize,scenePreview,omitCards,
+                        contextSize,scenePreview,appearances,
                         references=[],referenceMode='image'},target,signal) {
     check(chat,row,signal,selected);
     if (!row && !request && !previousPrompt) throw new Error(t('Describe the image you want.'));
@@ -261,7 +277,7 @@ Return a single self-contained image prompt without commentary.`;
       }
     }
     const images=writer ? await pixels(references,true) : [];
-    const story=row ? await scene(chat,row,selection,selected,contextSize,scenePreview,omitCards) : undefined;
+    const story=row ? await scene(chat,row,selection,selected,contextSize,scenePreview,appearances) : undefined;
     const prefs=settings?.custom ?? settings?.defaults;
     const input={request,subject,aspect,story,artDirection:preset?.prompt || undefined,
       preferred:prefs?.preferred || undefined,avoid:prefs?.avoid || undefined};
@@ -300,5 +316,5 @@ Return a single self-contained image prompt without commentary.`;
         ...connection(chat,'imageTarget',target)});
     } finally { signal.removeEventListener('abort',abort); }
   }
-  return {Library,automatic,brief,avatars,preferences,remember,forget,anchor,restore,sources,write,generate};
+  return {Library,automatic,brief,avatars,preferences,remember,forget,anchor,restore,sources,check,connection,write,generate};
 })();

@@ -19,7 +19,8 @@ async function open(t,multiple=false) {
     window.renders=[];
     window.styles=[];
     window.shared=[];
-    window.creative={defaults:{preferred:'',avoid:''},instructions:'',custom:null};
+    window.looks={};
+    window.creative={defaults:{preferred:'',avoid:''},instructions:'',appearanceInstructions:'',custom:null};
     window.config={api:'openai',open_ai_mode:'proxy',selectedProxyConfigId:'chat',proxyConfigurations:[
       {id:'chat',apiUrl:'https://writer.test/v1',apiKey:'writer-key',model:'story'},
       {id:'art',apiUrl:'https://art.test/v1',apiKey:'artist-key',model:'text'}
@@ -35,6 +36,14 @@ async function open(t,multiple=false) {
       }
       if (cmd==='illustration_library') {
         const {action,data}=args;
+        if (action==='readAppearance'||action==='saveAppearance') {
+          const ids=data.map(c=>c.role+':'+c.id);
+          if (action==='saveAppearance') {
+            if (data.some((c,i)=>(looks[ids[i]]??null)!==c.before)) throw 'Stale update';
+            data.forEach((c,i)=>looks[ids[i]]=c.text);
+          }
+          return ids.map(k=>looks[k]??null);
+        }
         if (action==='list') return shared.map(({image,...r})=>r);
         if (action==='save') {
           const {image,...record}=data;
@@ -231,7 +240,9 @@ test('Review is mandatory after writing and rewriting. Failed requests preserve 
   const {page,ui,click}=await open(t);
   await page.evaluate(()=>{
     const store=document.querySelector('textarea').__reactFiber$test.memoizedProps.chatStore;
-    store.chatInfo.character={name:'Nora',description:'A green coat.'};
+    store.chatInfo.character={id:19,name:'Nora',description:'Introduction'};
+    looks['character:19']='A green coat.';
+    looks['persona:42']='A scarf.';
     store.chatInfo.personas=[{id:42,name:'Noel',appearance:'A red scarf.'}];
     store.messagesStore={messages:[{id:25,persona_id:42}]};
   });
@@ -484,7 +495,7 @@ test('Global preferences, custom directions and references reach only the intend
   await capture(settings.locator('dialog'),'preferences');
   await panel.locator('#scope').selectOption('custom');
   await panel.locator('#avoid').fill('Specular highlights');
-  await panel.locator('summary').click();
+  await panel.locator('#writerSummary').click();
   const standard=await panel.locator('#instructions').inputValue();
   assert.match(standard,/You are an art director/);
   await panel.locator('#instructions').fill('Return one concise image prompt.');
@@ -560,10 +571,494 @@ test('Global preferences, custom directions and references reach only the intend
   await preferences();
   assert.equal(await panel.locator('#scope').inputValue(),'custom');
   await panel.locator('#inherit').click();
-  await panel.locator('summary').click();
+  await panel.locator('#writerSummary').click();
   await panel.locator('#reset').click();
   assert.equal(await panel.locator('#instructions').inputValue(),standard);
   await panel.locator('#save').click();
   await panel.getByText('Saved on this device.').waitFor();
-  assert.deepEqual(await page.evaluate(()=>creative),{defaults:{preferred:'Analogue snapshots',avoid:'Shiny surfaces'},instructions:'',custom:null});
+  assert.deepEqual(await page.evaluate(()=>creative),{defaults:{preferred:'Analogue snapshots',avoid:'Shiny surfaces'},instructions:'',appearanceInstructions:'',custom:null});
+});
+
+// Stand-in for Janitor's browser-side proxy generation pipeline. A live
+// chat submission, native proxy call, or write to the real store must fail.
+async function installPreparation(page) {
+  await page.evaluate(()=>{
+    const store=window.story=document.querySelector('textarea').__reactFiber$test.memoizedProps.chatStore;
+    const chat=store.chatInfo.chat;
+    Object.assign(chat,{character_id:store.chatInfo.character.id,user_id:'owner',summary:'Test recap'});
+    Object.assign(store.userStore,{isAuth:true,profile:{id:'owner',name:'Developer',profile:'Owner description'}});
+    config.proxy_global_prompt='My usual long instructions';
+    window.preparations=[];
+    window.touchedChat=false;
+    const live=()=>{window.touchedChat=true;throw new Error('Touched live chat');};
+    class Client {
+      abort(){window.cancelledPreparation=true;window.releasePreparation?.();}
+      async fetchOpenAIProxyGenerate(){live();}
+    }
+    class Generator {
+      constructor(client){this.nineClient=client;}
+      async *generate(params){
+        preparations.push(params);
+        if(window.delay) await new Promise(resolve=>window.releasePreparation=resolve);
+        if(window.serverOnly){yield 'Server reply';return;}
+        const response=Response.json(window.prepared ?? {messages:[
+          {role:'system',content:params.config.open_ai_jailbreak_prompt},
+          {role:'system',content:window.botSource},
+          {role:'assistant',content:'Example dialogue'},
+          {role:'user',content:params.text}
+        ],debug:'Debug data',tools:[{name:'not_a_tool'}]});
+        const result=await this.nineClient.fetchOpenAIProxyGenerate(response);
+        if(result.body) yield await result.text();
+      }
+    }
+    class Generation {
+      constructor(){this.chatGenerateInstance=new Generator(new Client());}
+      async getStreamingGenerateResponse(mode,attempt,chatId,characterId,messages,text){
+        if(this===store.generationStore) live();
+        this.chatStore.summaryStore.onChatChanged();
+        this.chatStore.summaryStore.clearStaleServerCompact();
+        return this.chatGenerateInstance.generate({mode,chatId,characterId,messages,text,
+          chat:this.chatStore.chatInfo.chat,config:this.userStore.config,
+          profile:this.userStore.profile,personas:this.userPersonaStore.personas});
+      }
+    }
+    store.generationStore=new Generation();
+    store.generationStore.chatGenerateInstance.generate=live;
+    store.generationStore.chatGenerateInstance.nineClient.abort=live;
+    store.summaryStore={onChatChanged:live,clearStaleServerCompact:live};
+  });
+}
+
+test('Appearance and writer instructions save separately, use the correct model and reset independently',async t=>{
+  const {page,ui,click}=await open(t);
+  const settings=page.locator('[data-lens-settings]');
+  const panel=settings.locator('#illustrate');
+  const show=()=>page.evaluate(()=>window.dispatchEvent(new CustomEvent('lens-show-settings',{detail:'illustrate'})));
+  const close=()=>settings.getByRole('button',{name:'Close settings'}).click();
+  const save=async()=>{
+    await panel.locator('#save').click();
+    await panel.getByText('Saved on this device.').waitFor();
+  };
+  await show();
+  await panel.locator('#writerHint').waitFor();
+  await panel.locator('#appearanceHint').waitFor();
+  await panel.locator('#scope').selectOption('custom');
+  await panel.locator('#writerSummary').click();
+  await panel.locator('#instructions').fill('Write a landscape prompt.');
+  await panel.locator('#appearanceSummary').click();
+  const appearance=panel.getByRole('textbox',{name:'Appearance instructions'});
+  const standard=await appearance.inputValue();
+  assert.match(standard,/^Write a visual description/);
+  await appearance.fill('Describe facial features.');
+  await save();
+  await close();
+  assert.deepEqual(await page.evaluate(()=>[creative.custom,writes,renders]),[null,[],[]]);
+  await page.evaluate(()=>{
+    const store=document.querySelector('textarea').__reactFiber$test.memoizedProps.chatStore;
+    store.chatInfo.character={id:7,name:'Sam',allow_proxy:true};
+    store.chatInfo.personas=[{id:2,name:'Lee',description:'Blond hair'}];
+    store.chatInfo.chat.persona_id=2;
+    window.botSource='Green eyes';
+    window.reply='{{char}}:\nGreen eyes.\n\n{{user}}:\nBlond hair.';
+  });
+  await installPreparation(page);
+  await illustrate(page);
+  await click('cardNames');
+  await ui.locator('#cards input').first().check();
+  await ui.locator('#cards input').last().check();
+  await click('generate');
+  await ui.locator('.lookText').first().waitFor();
+  assert.match(await page.evaluate(()=>writes[0].body.messages[0].content),/^Describe facial features\.\n\nFor routing,.*\{\{char\}\}: \{\{user\}\}:/);
+  assert.doesNotMatch(await page.evaluate(()=>JSON.stringify(preparations)),/Describe facial features|landscape prompt/);
+  await page.evaluate(()=>window.reply='Light hair.');
+  await ui.locator('.look').last().getByRole('button',{name:'Regenerate'}).click();
+  await ui.locator('.look textarea').waitFor();
+  assert.equal(await page.evaluate(()=>writes[1].body.messages[0].content),'Describe facial features.');
+  await ui.locator('.look').last().getByRole('button',{name:'Cancel'}).click();
+  await click('generate');
+  await ui.locator('#prompt').waitFor();
+  assert.equal(await page.evaluate(()=>writes[2].body.messages[0].content),'Write a landscape prompt.');
+  assert.doesNotMatch(await page.evaluate(()=>JSON.stringify(writes[2])),/Describe facial features/);
+  await click('close');
+  await show();
+  await panel.locator('#appearanceSummary').click();
+  assert.equal(await appearance.inputValue(),'Describe facial features.');
+  await panel.locator('#resetAppearance').click();
+  assert.equal(await appearance.inputValue(),standard);
+  await save();
+  assert.deepEqual(await page.evaluate(()=>[creative.instructions,creative.appearanceInstructions,looks,renders]),
+    ['Write a landscape prompt.','',{'character:7':'Green eyes.','persona:2':'Blond hair.'},[]]);
+});
+
+test('Illustrate separates a multi-character bot from its persona, edits and refreshes the two caches independently',async t=>{
+  const {page,ui,click}=await open(t);
+  await page.setViewportSize({width:340,height:705});
+  await page.evaluate(()=>{
+    const store=document.querySelector('textarea').__reactFiber$test.memoizedProps.chatStore;
+    store.chatInfo.character={id:7,name:'Assistant',show_definition:false,allow_proxy:true,bio:'Public advertising'};
+    store.chatInfo.personas=[{id:7,name:'Developer',description:'Private biography and green eyes'}];
+    store.chatInfo.chat.persona_id=7;
+    store.messagesStore={messages:[{id:25,persona_id:7}]};
+    window.botSource='A very long profile '.repeat(4000)+'two knights';
+    window.reply='{{char}}:\nA tall knight.\n\nA short knight.\n\n{{user}}:\nA green-eyed cat.';
+  });
+  await installPreparation(page);
+  const requests=[];
+  page.on('request',req=>requests.push(req.url()));
+  const cards=ui.locator('.look');
+  const role=(i,action)=>cards.nth(i).getByRole('button',{name:action,exact:true});
+  await illustrate(page);
+  await click('cardNames');
+  assert.deepEqual(requests,[]);
+  assert.deepEqual(await page.evaluate(()=>[preparations,writes,renders]),[[],[],[]]);
+  await cards.first().getByRole('checkbox').check();
+  await cards.last().getByRole('checkbox').check();
+  assert.equal(await ui.locator('#generate').textContent(),'Describe appearance');
+  assert.equal(await page.evaluate(()=>writes.length),0);
+  assert.doesNotMatch(await ui.locator('#cards').textContent(),/Private biography|Custom prompt|very long/);
+  await click('generate');
+  await role(0,'Regenerate').waitFor();
+  assert.equal(await ui.locator('#generate').textContent(),'Write prompt');
+  assert.deepEqual(await page.evaluate(()=>looks),{'character:7':'A tall knight.\n\nA short knight.','persona:7':'A green-eyed cat.'});
+  const prep=await page.evaluate(()=>preparations);
+  assert.equal(prep.length,1);
+  assert.deepEqual(prep[0].messages,[{
+    chat_id:123,character_id:7,is_main:true,is_bot:false,message:prep[0].text
+  }]);
+  assert.deepEqual(prep[0].personas,[]);
+  assert.equal(prep[0].chat.summary,'');
+  assert.equal(prep[0].chatId,123);
+  assert.equal(prep[0].characterId,7);
+  assert.doesNotMatch(JSON.stringify(prep),/Test recap|weathered map|usual long|Owner description|writer-key|Private biography/);
+  assert.deepEqual(await page.evaluate(()=>[story.chatInfo.chat.summary,touchedChat]),['Test recap',false]);
+  assert.equal(await page.locator('._chatTextarea_x').inputValue(),'Keep my draft');
+  assert.equal(await page.evaluate(()=>writes.length),1);
+  assert.match(await page.evaluate(()=>writes[0].body.messages[0].content),/^Write a visual description/);
+  assert.ok(await page.evaluate(()=>writes[0].body.messages[1].content==='{{char}}: '+botSource+'\n\n{{user}}: Private biography and green eyes'));
+  assert.ok(await ui.locator('#content').evaluate(n=>n.scrollWidth<=n.clientWidth));
+  if (process.env.LENS_ART_SHOT) await page.screenshot({path:process.env.LENS_ART_SHOT+'-looks.png'});
+  await role(0,'Edit').click();
+  await cards.first().locator('textarea').fill('Knight A.\n\nKnight B.');
+  await role(0,'Save').click();
+  await page.evaluate(()=>{
+    document.querySelector('textarea').__reactFiber$test.memoizedProps.chatStore.chatInfo.personas[0].description='New green fur';
+    window.reply='A green cat.';
+  });
+  await role(1,'Regenerate').click();
+  await cards.last().locator('textarea').waitFor();
+  assert.equal(await page.evaluate(()=>writes[1].body.messages[1].content),'{{user}}: New green fur');
+  assert.equal(await page.evaluate(()=>looks['persona:7']),'A green-eyed cat.');
+  await role(1,'Save').click();
+  await cards.last().getByText('A green cat.').waitFor();
+  await click('close');
+  await illustrate(page);
+  await click('cardNames');
+  await cards.first().getByText(/Knight A/).waitFor();
+  await page.evaluate(()=>window.reply='Final prompt.');
+  await click('generate');
+  await ui.locator('#prompt').waitFor();
+  assert.deepEqual(await page.evaluate(()=>[writes.length,renders.length]),[3,0]);
+  const sent=await page.evaluate(()=>JSON.parse(writes[2].body.messages[1].content));
+  assert.deepEqual(sent.story.characters,[
+    {role:'character',name:'Assistant',description:'Knight A.\n\nKnight B.'},
+    {role:'persona',name:'Developer',description:'A green cat.'}
+  ]);
+  assert.doesNotMatch(JSON.stringify(sent),/green fur|biography|advertising|profile|Custom prompt/);
+});
+
+test('Appearance never guesses ambiguous groups, saves errors or sends a deselected role',async t=>{
+  const {page,ui,click}=await open(t);
+  await page.evaluate(()=>{
+    const store=document.querySelector('textarea').__reactFiber$test.memoizedProps.chatStore;
+    store.chatInfo.character={id:15,name:'Crew',allow_proxy:true};
+    window.botSource='Two people. Internal instructions.';
+    store.chatInfo.personas=[{id:5,name:'Fox',description:'White hair'}];
+    store.messagesStore={messages:[{id:25,persona_id:5}]};
+    window.reply='One.\n\nTwo.\n\nThree.';
+  });
+  await installPreparation(page);
+  await illustrate(page);
+  await click('cardNames');
+  const boxes=ui.locator('#cards input');
+  await boxes.first().check();
+  await boxes.last().check();
+  await click('generate');
+  await ui.locator('#status.error').waitFor();
+  assert.deepEqual(await page.evaluate(()=>looks),{});
+  await boxes.last().uncheck();
+  await page.evaluate(()=>window.reply='Error: bad response');
+  await click('generate');
+  await ui.locator('#status.error').waitFor();
+  assert.deepEqual(await page.evaluate(()=>looks),{});
+  await page.evaluate(()=>window.reply='One.\n\nTwo.');
+  await click('generate');
+  await ui.locator('.lookText').waitFor();
+  assert.deepEqual(await page.evaluate(()=>looks),{'character:15':'One.\n\nTwo.'});
+  assert.equal(await page.evaluate(()=>writes.at(-1).body.messages[1].content),'{{char}}: Two people. Internal instructions.');
+  await ui.locator('.look').first().getByRole('button',{name:'Edit'}).click();
+  await ui.locator('.look').first().getByRole('button',{name:'Clear'}).click();
+  await ui.locator('.lookText').waitFor({state:'detached'});
+  assert.equal(await page.evaluate(()=>looks['character:15']),null);
+  assert.equal(await page.evaluate(()=>renders.length),0);
+});
+
+test('Appearance uses only the verified chat route and only reviewed text reaches a separate prompt model',async t=>{
+  const {page,ui,click}=await open(t);
+  await page.evaluate(async()=>{
+    const store=document.querySelector('textarea').__reactFiber$test.memoizedProps.chatStore;
+    store.chatInfo.character={id:20,name:'Sam',show_definition:false,allow_proxy:true};
+    store.chatInfo.personas=[{id:42,name:'Noel',description:'Raw persona'}];
+    store.messagesStore={messages:[{id:25,persona_id:42}]};
+    const key='janitor-lens:models:1:chat:123';
+    const settings=JSON.parse(localStorage.getItem(key));
+    settings.prompt={id:'chat',origin:'https://writer.test',model:'other-writer'};
+    localStorage.setItem(key,JSON.stringify(settings));
+    window.botSource='Mixed author instructions and physical traits.';
+    window.reply='A tall traveler.';
+  });
+  await installPreparation(page);
+  await illustrate(page);
+  await click('cardNames');
+  await ui.locator('#cards input').first().check();
+  await click('generate');
+  await ui.locator('.lookText').waitFor();
+  const first=await page.evaluate(()=>writes[0].body);
+  assert.equal(first.model,'story');
+  assert.equal(first.messages[1].content,'{{char}}: Mixed author instructions and physical traits.');
+  await click('generate');
+  await ui.locator('#prompt').waitFor();
+  const second=await page.evaluate(()=>writes[1].body);
+  assert.equal(second.model,'other-writer');
+  assert.deepEqual(JSON.parse(second.messages[1].content).story.characters,[{role:'character',name:'Sam',description:'A tall traveler.'}]);
+  assert.doesNotMatch(JSON.stringify(second),/Mixed author|Raw persona|Memory: old/);
+  assert.equal(await page.evaluate(()=>renders.length),0);
+});
+
+test('Default persona with a sparse chat record loads from Janitor only when expanded, historical use is opt-in',async t=>{
+  const {page,ui,click}=await open(t,true);
+  await page.evaluate(()=>{
+    const store=document.querySelector('textarea').__reactFiber$test.memoizedProps.chatStore;
+    store.chatInfo.character={id:77,name:'Assistant',show_definition:false,allow_proxy:true};
+    store.chatInfo.personas=[{id:2,name:'Developer',is_default:true,appearance:null}];
+    window.profileReads=0;
+    store.userPersonaStore={personas:[],async getPersonas(){
+      profileReads++;
+      this.personas=[{id:1,name:'Developer',appearance:'Wrong account character'},
+        {id:2,name:'Developer',appearance:'Mauve stripes'}];
+    }};
+    window.reply='A purple cat.';
+  });
+  await illustrate(page);
+  await ui.getByText('Character appearance · Assistant, Developer').waitFor();
+  assert.equal(await page.evaluate(()=>profileReads),0);
+  await click('cardNames');
+  await ui.locator('#cards input').last().check();
+  await click('generate');
+  await ui.locator('.lookText').waitFor();
+  assert.deepEqual(await page.evaluate(()=>[profileReads,writes[0].body.messages[1].content]),[1,'{{user}}: Mauve stripes']);
+  await click('close');
+  await illustrate(page,'21');
+  await click('cardNames');
+  await ui.getByText('Current persona · Developer').waitFor();
+  assert.equal(await ui.locator('#cards input').last().isChecked(),false);
+  await click('generate');
+  await ui.locator('#prompt').waitFor();
+  assert.deepEqual(await page.evaluate(()=>JSON.parse(writes[1].body.messages[1].content).story.characters),[]);
+});
+
+test('Default persona comes from the signed-in owner without opening Edit Persona or preparing a character',async t=>{
+  const {page,ui,click}=await open(t);
+  await page.evaluate(()=>{
+    const store=document.querySelector('textarea').__reactFiber$test.memoizedProps.chatStore;
+    store.chatInfo.character={id:77,name:'Assistant',show_definition:false,allow_proxy:true};
+    store.chatInfo.personas=[{id:2,name:'Developer',is_default:true,appearance:null}];
+    window.reply='A purple cat.';
+  });
+  await installPreparation(page);
+  await illustrate(page);
+  await click('cardNames');
+  await ui.locator('#cards input').last().check();
+  await click('generate');
+  await ui.locator('.lookText').waitFor();
+  assert.equal(await page.evaluate(()=>writes[0].body.messages[1].content),'{{user}}: Owner description');
+  assert.deepEqual(await page.evaluate(()=>[looks,preparations]),[{'persona:2':'A purple cat.'},[]]);
+});
+
+test('Regenerate reads the updated Janitor profile, independently of selection, with a review before saving',async t=>{
+  const {page,ui,click}=await open(t,true);
+  await page.evaluate(()=>{
+    const store=document.querySelector('textarea').__reactFiber$test.memoizedProps.chatStore;
+    store.chatInfo.character={id:77,name:'Assistant',allow_proxy:true};
+    store.chatInfo.personas=[{id:2,name:'Developer',is_default:true,appearance:'Old text in chat'}];
+    store.userPersonaStore={personas:[{id:2,appearance:'Old entry in list'}]};
+    looks['character:77']='A machine.';
+    looks['persona:2']='A knight.';
+  });
+  await installPreparation(page);
+  await page.evaluate(()=>{
+    window.refreshes=[];
+    window.fresh={id:'owner',profile:'New black coat',config:{secret:'Other settings'}};
+    story.userStore.profile.profile='';
+    story.userStore.endpoints={api:{profile:{my:async (_,options)=>{
+      refreshes.push(options);
+      return fresh;
+    }}}};
+    window.reply='A black cat.';
+  });
+  await illustrate(page);
+  await click('cardNames');
+  const card=ui.locator('.look').last();
+  const button=name=>card.getByRole('button',{name,exact:true});
+  const box=card.getByRole('checkbox');
+  // The old reply has no persona ID. The current persona is explicitly optional.
+  await card.getByText('A knight.').waitFor();
+  assert.equal(await box.isChecked(),false);
+  await box.check();
+  assert.deepEqual(await page.evaluate(()=>[refreshes,preparations,writes]),[[],[],[]]);
+  await button('Regenerate').click();
+  await card.locator('textarea').waitFor();
+  assert.deepEqual(await page.evaluate(()=>refreshes),[{cached:false,expectedAuthUserId:'owner'}]);
+  assert.deepEqual(await page.evaluate(()=>writes.map(w=>w.body.messages[1].content)),['{{user}}: New black coat']);
+  assert.deepEqual(await page.evaluate(()=>looks),{'character:77':'A machine.','persona:2':'A knight.'});
+  await button('Cancel').click();
+  await box.uncheck();
+  await button('Regenerate').click();
+  await button('Save').click();
+  await card.getByText('A black cat.').waitFor();
+  assert.equal(await box.isChecked(),false);
+  assert.deepEqual(await page.evaluate(()=>looks),{'character:77':'A machine.','persona:2':'A black cat.'});
+  await page.evaluate(()=>window.fresh={id:'another owner',profile:'Wrong persona'});
+  await button('Regenerate').click();
+  await ui.locator('#status.error').waitFor();
+  assert.deepEqual(await page.evaluate(()=>[writes.length,preparations.length,renders.length]),[2,0,0]);
+  assert.equal(await page.evaluate(()=>looks['persona:2']),'A black cat.');
+});
+
+test('Clearing a persona after a Janitor edit keeps Regenerate available without redoing the character',async t=>{
+  const {page,ui,click}=await open(t,true);
+  await page.evaluate(()=>{
+    const store=document.querySelector('textarea').__reactFiber$test.memoizedProps.chatStore;
+    store.chatInfo.character={id:77,name:'Assistant',allow_proxy:true};
+    store.chatInfo.personas=[{id:2,name:'Developer',is_default:true,appearance:'Stale profile text'}];
+    looks['character:77']='A machine.';
+    looks['persona:2']='A knight.';
+  });
+  await installPreparation(page);
+  await page.evaluate(()=>{
+    story.userStore.profile.profile='Revised profile text';
+    window.reply='A cat in chainmail.';
+  });
+  const card=ui.locator('.look').last();
+  const button=name=>card.getByRole('button',{name,exact:true});
+  await illustrate(page);
+  await click('cardNames');
+  await button('Edit').click();
+  await button('Clear').click();
+  await button('Regenerate').waitFor();
+  await click('close');
+  await illustrate(page);
+  await click('cardNames');
+  await button('Regenerate').click();
+  await card.locator('textarea').waitFor();
+  assert.equal(await card.locator('textarea').inputValue(),'A cat in chainmail.');
+  assert.deepEqual(await page.evaluate(()=>[preparations.length,writes.map(w=>w.body.messages[1].content),renders.length]),
+    [0,['{{user}}: Revised profile text'],0]);
+  assert.equal(await page.evaluate(()=>looks['persona:2']),null);
+  await button('Save').click();
+  await card.getByText('A cat in chainmail.').waitFor();
+  assert.deepEqual(await page.evaluate(()=>looks),{'character:77':'A machine.','persona:2':'A cat in chainmail.'});
+});
+
+test('Write prompt sends the selected turn, only the requested prior turns and checked cached visuals',async t=>{
+  const {page,ui,click}=await open(t,true);
+  await page.evaluate(()=>{
+    const store=document.querySelector('textarea').__reactFiber$test.memoizedProps.chatStore;
+    store.chatInfo.character={id:7,name:'Assistant',appearance:'Raw character',personality:'Original rules'};
+    store.chatInfo.personas=[{id:7,name:'Developer',appearance:'Raw persona'}];
+    store.messagesStore={messages:[{id:25,persona_id:7}]};
+    looks['character:7']='A robot.';
+    looks['persona:7']='A tabby.';
+  });
+  const earlier=['The old gate.','A private note.','A silver key.','What did you find?'];
+  const character={role:'character',name:'Assistant',description:'A robot.'};
+  const persona={role:'persona',name:'Developer',description:'A tabby.'};
+  for (const [size,bot,user] of [[3,true,true],[0,true,false],[5,false,true],[10,false,false]]) {
+    await illustrate(page);
+    await ui.locator('#contextSize').selectOption(String(size));
+    await click('cardNames');
+    const boxes=ui.locator('#cards input');
+    await boxes.first().setChecked(bot);
+    await boxes.last().setChecked(user);
+    await click('generate');
+    await ui.locator('#prompt').waitFor();
+    const body=await page.evaluate(()=>writes.at(-1).body);
+    assert.deepEqual(body.messages.map(m=>m.role),['system','user']);
+    const {story}=JSON.parse(body.messages[1].content);
+    assert.deepEqual(story.scene,[{role:'assistant',text:'A weathered map.'}]);
+    assert.deepEqual(story.context.map(row=>row.text),size ? earlier.slice(-size) : []);
+    assert.deepEqual(story.characters,[bot && character,user && persona].filter(Boolean));
+    assert.doesNotMatch(JSON.stringify(body),/Raw character|Original rules|Raw persona|Future spoiler|Keep my draft/);
+    await click('close');
+  }
+  assert.deepEqual(await page.evaluate(()=>[writes.length,renders.length]),[4,0]);
+});
+
+test('Appearance refuses mismatched ownership, denied proxies, inactive connections and unsupported client responses',async t=>{
+  const {page,ui,click}=await open(t);
+  await page.evaluate(()=>{
+    const store=document.querySelector('textarea').__reactFiber$test.memoizedProps.chatStore;
+    store.chatInfo.character={id:44,name:'Cat',allow_proxy:true};
+    store.chatInfo.personas=[{id:43,name:'Developer',is_default:true}];
+  });
+  await installPreparation(page);
+  for (const reason of ['owner','proxy','connection','busy','server','empty','conversation','changed']) {
+    await page.evaluate(reason=>{
+      story.chatInfo.chat.user_id=reason==='owner'?'other':'owner';
+      story.chatInfo.character.allow_proxy=reason!=='proxy';
+      config.open_ai_mode=reason==='connection'?'other':'proxy';
+      story.generationStore.isGenerationProcessing=reason==='busy';
+      window.serverOnly=reason==='server';
+      window.prepared=reason==='conversation'?{messages:[{role:'user',content:'Never send'}]}:{};
+      window.delay=reason==='changed';
+    },reason);
+    await illustrate(page);
+    if (reason==='connection') await click('describe');
+    await click('cardNames');
+    const boxes=ui.locator('#cards input');
+    if (['owner','proxy','connection'].includes(reason)) {
+      await boxes.first().waitFor();
+      assert.equal(await boxes.first().isDisabled(),true,reason);
+      if (reason==='owner') assert.equal(await boxes.last().isDisabled(),true);
+    } else {
+      await boxes.first().check();
+      await click('generate');
+      if(reason==='changed') {
+        await page.waitForFunction(()=>window.releasePreparation);
+        await page.evaluate(()=>{story.chatInfo.character.id=45;releasePreparation();});
+      }
+      await ui.locator('#status.error').waitFor();
+    }
+    await click('close');
+    assert.deepEqual(await page.evaluate(()=>[writes,renders,looks,touchedChat]),[[],[],{},false],reason);
+  }
+  assert.equal(await page.evaluate(()=>preparations.length),4);
+});
+
+test('Stopping appearance preparation leaves the original client and all caches untouched',async t=>{
+  const {page,ui,click}=await open(t);
+  await page.evaluate(()=>{
+    const store=document.querySelector('textarea').__reactFiber$test.memoizedProps.chatStore;
+    store.chatInfo.character={id:44,name:'Cat',allow_proxy:true};
+    window.botSource='Brown cat';
+    window.delay=true;
+  });
+  await installPreparation(page);
+  await illustrate(page);
+  await click('cardNames');
+  await ui.locator('#cards input').first().check();
+  await click('generate');
+  await page.waitForFunction(()=>window.releasePreparation);
+  await click('stop');
+  await ui.getByText('Canceled.').waitFor();
+  assert.deepEqual(await page.evaluate(()=>[writes,renders,looks,touchedChat,cancelledPreparation]),[[],[],{},false,true]);
 });

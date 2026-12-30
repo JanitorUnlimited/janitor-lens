@@ -291,15 +291,32 @@ With live lookups, Lens requires a matching currency read before accepting a deb
 
 1. Enable **Image generation** in **Features**, then open a chat and select **Lens Settings → Models → Image generation**. Choose a saved proxy and an image model, then click **Save**. You can also assign **Image prompt** to a different text model.
 2. Click **Illustrate messages** beside the composer. Select one or more saved messages in any order. Shift-click selects a range. Click **Illustrate** to use the selected passages in story order and attach the picture to the latest one. Escape or **Cancel** returns to the draft. You can also highlight a passage with the mouse and click **Illustrate selection**. For a picture independent of the conversation, use **+ → Create image**.
-3. In **Describe**, choose the subject, art direction and aspect ratio. Add references if needed. For a scene, review the earlier message count and expand **Characters** to see which descriptions will go to the writer. Clear any you want to omit. Add missing appearance details in your request.
+3. In **Describe**, choose the subject, art direction and aspect ratio. Add references if needed. For a scene, review the earlier message count and expand **Character appearance**. Select the profiles you want to include. For new selections, choose **Describe appearance** and review the saved descriptions.
 4. Choose **Write prompt** to ask the text model for a draft. Review and edit the result in **Prompt**. To try another approach, use **Rewrite prompt**, adjust the instructions and choose **Write prompt** again. To skip the writer entirely, start in **Prompt** and enter the final text or select a saved prompt.
 5. Check the destination and choose **Generate image** when ready. Writing the draft never starts image generation on its own. Both writing and rendering may incur charges. **Stop** cancels the local request. The provider may still bill for work already started.
 
 <img src="../screenshots/illustrate.png" alt="Illustrating a map with the Object subject and Automatic art direction" width="484">
 
+### Character appearance
+
+**Describe appearance** makes one separate request to the chat model for the checked profiles missing descriptions. A bot with several characters can have several paragraphs. Its description stays separate from your persona. Lens saves the result by account, role and profile ID for reuse across chats on this device. The prompt writer receives only checked visual descriptions. You can uncheck either profile for a single scene.
+
+Use **Edit** to correct a description. After changing a profile in JanitorAI, choose **Regenerate** on its saved description. Review the draft before **Save**. **Cancel** keeps the previous version. The checkbox controls inclusion in this illustration. **Edit → Clear** removes the saved description from all chats on this account. You can regenerate a cleared description individually while keeping the other profiles intact.
+
+You can open Illustrate right after launching Lens. For a character that allows a browser proxy, **Describe appearance** asks JanitorAI to prepare the character context for a separate visual description. It uses the active chat proxy and a single temporary instruction. The preparation leaves the conversation, drafts, reply variants and summary intact. No previous chat reply is required. If the site cannot prepare this request, choose **Add manually**. Model calls may incur charges.
+
+For your default persona, Lens reads the saved appearance from the account profile. Other personas are matched by ID. When the original turn has no persona ID, older scenes offer the **Current persona** unchecked so you can decide whether it belongs there.
+
+The prompt writer receives the selected messages as the scene. Choose **Selected only** for no earlier messages, or include up to 3, 5 or 10 messages before the first selection. Excluded turns are skipped. Only checked, saved visual descriptions are included. Lens can also supply enabled scene trackers and relevant earlier memories.
+
 ### Creative preferences and art direction
 
-**Automatic** uses the scene and your request with a neutral prompt. In **Lens Settings → Image generation**, set **Preferred** and **Avoid** for all chats, or choose **This chat** to customize both fields for a conversation. Click **Save**. **Use global preferences** removes the override when saved. **Prompt writer instructions** edits the shared system prompt and can restore the default. These fields only go to the writer.
+**Automatic** uses the scene and your request with a neutral prompt. In **Lens Settings → Image generation**, set **Preferred** and **Avoid** for all chats, or choose **This chat** to customize both fields for a conversation. Click **Save**. **Use global preferences** removes the override when saved. Only the prompt writer receives these preferences.
+
+Under **System prompts**, each instruction applies to all chats on this account. Expand either editor, make changes or choose **Restore default instructions**, then click **Save**.
+
+- **Prompt writer instructions** guide how **Write prompt** turns the scene, style and references into an image prompt.
+- **Appearance instructions** guide the chat model when you use **Describe appearance** or **Regenerate** for a character or persona. Keep one plain-text paragraph per character. Existing descriptions stay as saved until you edit or regenerate them.
 
 Use **Describe → Art direction → + New** to save a direction with optional references. Choose **Automatic** to start a new direction, or **Edit** to update or copy a saved one. You can also manage directions from **Lens Settings → Image generation**. Lens remembers the direction, aspect ratio, earlier message limit and chosen reference destination per chat. Save recurring instructions and references in a preset. One-time requests and extra images stay with their illustration. Editing an older image leaves your defaults for new scenes in place.
 

@@ -1,7 +1,7 @@
 //! The reference library is shared by chats. Import copies an image into
 //! application storage. Presets and saved illustrations contain only bindings.
 use crate::{accounts::Profile, attachments, browser, cache::valid_image, illustrations, media};
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{path::Path, sync::Mutex};
@@ -61,9 +61,99 @@ fn list(db: &Connection) -> Result<Value, String> {
     ))
 }
 
+// Store only the editable visual text, scoped to this Lens account. A character
+// and a persona can have the same site ID. Never index them by display name.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Appearance {
+    role: String,
+    id: String,
+    before: Option<String>,
+    text: Option<String>,
+}
+
+fn appearances(root: &Path, save: bool, data: Value) -> Result<Value, String> {
+    const INVALID_LOOK: &str = "Check the visual descriptions.";
+    let items: Vec<Appearance> = serde_json::from_value(data).map_err(|_| INVALID_LOOK)?;
+    let mut keys = std::collections::HashSet::new();
+    if items.is_empty()
+        || items.len() > 128
+        || items.iter().any(|a| {
+            !matches!(a.role.as_str(), "character" | "persona")
+                || a.id.is_empty()
+                || a.id.len() > 128
+                || !a
+                    .id
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+                || !keys.insert((&a.role, &a.id))
+                || a.text.as_ref().is_some_and(|s| {
+                    s.trim().is_empty() || s.contains('\0') || s.chars().count() > 16000
+                })
+        })
+    {
+        return Err(INVALID_LOOK.into());
+    }
+    let Some(mut db) =
+        illustrations::private_database(root, FILENAME, save).map_err(|_| STORAGE)?
+    else {
+        return Ok(Value::Array(vec![Value::Null; items.len()]));
+    };
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS visual_descriptions(
+        role TEXT NOT NULL, id TEXT NOT NULL, description TEXT NOT NULL, PRIMARY KEY(role,id)
+    );",
+    )
+    .map_err(|_| STORAGE)?;
+    let tx = db
+        .transaction_with_behavior(if save {
+            TransactionBehavior::Immediate
+        } else {
+            TransactionBehavior::Deferred
+        })
+        .map_err(|_| STORAGE)?;
+    let mut result = Vec::new();
+    for a in &items {
+        let current: Option<String> = tx
+            .query_row(
+                "SELECT description FROM visual_descriptions WHERE role=?1 AND id=?2",
+                params![a.role, a.id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|_| STORAGE)?;
+        if !save {
+            result.push(current);
+            continue;
+        }
+        if current != a.before {
+            return Err("Appearance changed in another tab. Reopen Illustrate.".into());
+        }
+        if let Some(text) = &a.text {
+            tx.execute(
+                "INSERT OR REPLACE INTO visual_descriptions(role,id,description) VALUES(?1,?2,?3)",
+                params![a.role, a.id, text],
+            )
+            .map_err(|_| STORAGE)?;
+        } else {
+            tx.execute(
+                "DELETE FROM visual_descriptions WHERE role=?1 AND id=?2",
+                params![a.role, a.id],
+            )
+            .map_err(|_| STORAGE)?;
+        }
+        result.push(a.text.clone());
+    }
+    tx.commit().map_err(|_| STORAGE)?;
+    Ok(json!(result))
+}
+
 fn library(root: &Path, action: &str, mut data: Value) -> Result<Value, String> {
     // Bound concurrent image decodes and serialize first use across tabs.
     let _guard = LOCK.lock().map_err(|_| STORAGE)?;
+    if matches!(action, "readAppearance" | "saveAppearance") {
+        return appearances(root, action == "saveAppearance", data);
+    }
     let Some(db) =
         illustrations::private_database(root, FILENAME, action == "save").map_err(|_| STORAGE)?
     else {
@@ -169,6 +259,54 @@ pub async fn illustration_library(
 mod tests {
     use super::*;
     use std::{fs, io::Cursor};
+
+    #[test]
+    fn appearance_is_atomic_by_account_role_and_id() {
+        let root = std::env::temp_dir().join(Uuid::new_v4().to_string());
+        let other = root.join("other");
+        fs::create_dir_all(&other).unwrap();
+        let read = json!([{"role":"character","id":"7"},{"role":"persona","id":"7"}]);
+        let call = |action, data| library(&root, action, data);
+        assert_eq!(
+            call("readAppearance", read.clone()).unwrap(),
+            json!([null, null])
+        );
+        let save = json!([{"role":"character","id":"7","text":"A\n\nB"},{"role":"persona","id":"7","text":"C"}]);
+        call("saveAppearance", save).unwrap();
+        assert_eq!(
+            library(&other, "readAppearance", read.clone()).unwrap(),
+            json!([null, null])
+        );
+        assert!(call(
+            "saveAppearance",
+            json!([
+                {"role":"character","id":"7","before":"A\n\nB","text":"new"},
+                {"role":"persona","id":"7","before":"stale","text":"new"}
+            ])
+        )
+        .is_err());
+        assert_eq!(
+            call("readAppearance", read.clone()).unwrap(),
+            json!(["A\n\nB", "C"])
+        );
+        call(
+            "saveAppearance",
+            json!([{"role":"persona","id":"7","before":"C","text":"D"}]),
+        )
+        .unwrap();
+        call(
+            "saveAppearance",
+            json!([{"role":"character","id":"7","before":"A\n\nB","text":null}]),
+        )
+        .unwrap();
+        assert_eq!(call("readAppearance", read).unwrap(), json!([null, "D"]));
+        assert!(call(
+            "saveAppearance",
+            json!([{"role":"persona","id":"7","source":"no"}])
+        )
+        .is_err());
+        fs::remove_dir_all(&root).unwrap();
+    }
 
     fn image() -> String {
         let mut data = Cursor::new(Vec::new());

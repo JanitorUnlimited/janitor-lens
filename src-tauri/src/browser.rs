@@ -55,6 +55,8 @@ fn integration() -> String {
         include_str!("../scripts/meter.js"),
         include_str!("../scripts/continue.js"),
         include_str!("../scripts/illustrationReferences.js"),
+        include_str!("../scripts/illustrationRequest.js"),
+        include_str!("../scripts/illustrationAppearance.js"),
         include_str!("../scripts/illustrationPrompt.js"),
         include_str!("../scripts/illustrationSettings.js"),
         include_str!("../scripts/illustrationUI.js"),

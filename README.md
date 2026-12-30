@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/JanitorUnlimited/janitor-lens/releases/tag/v0.6.3">Download for macOS</a></strong> ·
+  <strong><a href="https://github.com/JanitorUnlimited/janitor-lens/releases/tag/v0.6.4">Download for macOS</a></strong> ·
   <strong><a href="https://github.com/JanitorUnlimited/janitor-lens/releases/tag/v0.6.2">Windows &amp; Linux</a></strong> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="docs/guide/README.md">User guide</a> ·
@@ -65,7 +65,7 @@ Choose [Illustrate messages](docs/guide/README.md#illustrate-a-scene) beside the
 
 ## Quick start
 
-Open **Assets** in [Lens 0.6.3 for macOS](https://github.com/JanitorUnlimited/janitor-lens/releases/tag/v0.6.3) or [Lens 0.6.2 for Windows and Linux](https://github.com/JanitorUnlimited/janitor-lens/releases/tag/v0.6.2). Select your platform below for installation instructions and details about macOS and Windows signing warnings.
+Open **Assets** in [Lens 0.6.4 for macOS](https://github.com/JanitorUnlimited/janitor-lens/releases/tag/v0.6.4) or [Lens 0.6.2 for Windows and Linux](https://github.com/JanitorUnlimited/janitor-lens/releases/tag/v0.6.2). Select your platform below for installation instructions and details about macOS and Windows signing warnings.
 
 | Platform | Download and install |
 | --- | --- |

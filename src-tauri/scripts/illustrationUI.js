@@ -18,6 +18,7 @@ class LensIllustrationUI {
     this.dialog=this.root.querySelector('dialog');
     this.dialog.oncancel=e=>{
       if (this.job) { e.preventDefault(); this.stop(); }
+      else if (this.appearance?.editing && !this.viewing) { e.preventDefault(); this.appearance.edit(null); }
       else if (this.editing && !this.managing) { e.preventDefault(); this.form(); }
     };
     this.dialog.onclose=()=>{ this.stop(); this.host.remove(); };
@@ -33,6 +34,9 @@ class LensIllustrationUI {
       this.action(action);
     });
     const {get}=this;
+    get('cardNames').parentElement.ontoggle=e=>{
+      if (e.target.open) this.appearance?.expand();
+    };
     get('style').onchange=()=>{
       this.usePreset(get('style').value);
       this.remember();
@@ -68,12 +72,11 @@ class LensIllustrationUI {
   sceneDetails() {
     const {get,row,chat,selected}=this;
     get('sceneDetails').hidden=!row;
-    if (!row) return;
-    const cards=get('cards');
+    if (!row) { this.appearance=this.scenePreview=null; return; }
     let data;
     try { data=lensIllustrationPrompt.sources(chat,row,selected,Number(get('contextSize').value)); }
     catch (e) {
-      this.scenePreview=null;
+      this.appearance=this.scenePreview=null;
       get('sceneDetails').hidden=true;
       this.status(e.message,true);
       return;
@@ -84,17 +87,9 @@ class LensIllustrationUI {
     if (JSON.stringify(previous)===JSON.stringify(data.cards)) return;
     const label=card=>card.name || illustrationText(card.role==='character' ? 'Character' : 'Persona');
     get('cardNames').textContent=data.cards.length ?
-      illustrationText('Characters')+' · '+data.cards.map(label).join(', ') : illustrationText('No descriptions available');
-    cards.replaceChildren();
-    for (const card of data.cards) {
-      const line=document.createElement('label'), check=document.createElement('input'), text=document.createElement('p');
-      check.type='checkbox';
-      check.checked=true;
-      line.append(check,label(card));
-      text.dir='auto';
-      text.textContent=card.description;
-      cards.append(line,text);
-    }
+      illustrationText('Character appearance')+' · '+data.cards.map(label).join(', ') : illustrationText('No descriptions available');
+    this.appearance=new LensAppearancePanel(this,data.cards);
+    this.controls();
   }
 
   excerpt() {
@@ -156,6 +151,7 @@ class LensIllustrationUI {
 
   models() {
     this.routes=new lensModelRoutes.Routes(this.chat);
+    this.appearance?.render();
     this.controls();
   }
 
@@ -251,9 +247,14 @@ class LensIllustrationUI {
     get('editSaved').hidden=!get('saved').value;
     get('editStyle').textContent=get('style').value===lensIllustrationPrompt.automatic.id ? illustrationText('+ New') : illustrationText('Edit');
     get('rewrite').hidden=!direct || !this.written;
-    get('generate').textContent=(direct ? this.renderFailed : this.writeFailed) ? illustrationText('Retry') :
+    const describing=!direct && this.row && this.appearance?.pending.length;
+    const editing=!!this.appearance?.editing && !direct;
+    for (const id of ['manual','editStyle','contextSize']) get(id).disabled=editing;
+    get('generate').textContent=describing ? illustrationText('Describe appearance') :
+      (direct ? this.renderFailed : this.writeFailed) ? illustrationText('Retry') :
       direct ? illustrationText('Generate image') : illustrationText('Write prompt');
-    get('generate').disabled=!image?.model || (direct ? !get('prompt').value.trim() : !writer?.model);
+    get('generate').disabled=editing || (!direct && this.row && this.appearance?.loading) ||
+      (!describing && (!image?.model || (direct ? !get('prompt').value.trim() : !writer?.model)));
     get('regenerate').disabled=!image?.model;
     get('setup').hidden=!!image?.model && (direct || !!writer?.model);
     const missing=[!direct && !writer?.model && illustrationText('Image prompt'), !image?.model && illustrationText('Image generation')].filter(Boolean);
@@ -270,11 +271,11 @@ class LensIllustrationUI {
     get('refNote').textContent=refs && direct ? (mode==='writer' ? illustrationText('Only the prompt goes to the image model.') :
       illustrationText('Refer to the images by number in your prompt. Reference notes are for the writer only.')) : '';
     get('pickRefs').textContent=refs ? illustrationText('Edit') : illustrationText('+ Add');
-    get('route').textContent=[
+    get('route').textContent=describing ? illustrationText('Character appearance')+' → '+host(routes.chatTarget) : [
       !direct && writer?.model && (this.row ? illustrationText('Scene and instructions') : illustrationText('Description'))+(refs && mode!=='image'?illustrationText(' + images'):'')+' → '+host(writer),
       image?.model && illustrationText('Prompt')+(refs && mode!=='writer'?illustrationText(' + images'):'')+' → '+host(image)
     ].filter(Boolean).join('  ·  ');
-    get('route').title=[!direct && writer?.model,image?.model].filter(Boolean).join(' → ');
+    get('route').title=describing ? routes.chatTarget.model : [!direct && writer?.model,image?.model].filter(Boolean).join(' → ');
     const again=this.item?.references?.length && this.item.referenceMode!=='writer';
     get('model').textContent=image?.model ? illustrationText(again?'Regenerate with references':'Regenerate')+' · '+image.model+' · '+host(image) : illustrationText('Choose an image model in Lens Settings.');
   }
@@ -374,6 +375,7 @@ class LensIllustrationUI {
   async run(prior=null) {
     const {get,chat,row,routes,selection,references,previousPrompt}=this;
     const direct=this.direct || !!prior;
+    if (!direct && row && this.appearance?.pending.length) return this.appearance.generate();
     const spec={chat,row:prior ? null : row,selected:prior ? null : this.selected,selection,previousPrompt,
       request:get('request').value.trim(),subject:get('subject').value,
       aspect:prior?.aspect || get('aspect').value,preset:this.library.get(get('style').value),
@@ -386,8 +388,7 @@ class LensIllustrationUI {
         if (spec.row && !this.scenePreview) throw new Error(illustrationText('Context changed. Try again.'));
         spec.contextSize=Number(get('contextSize').value);
         spec.scenePreview=this.scenePreview;
-        spec.omitCards=new Set();
-        get('cards').querySelectorAll('input').forEach((input,i)=>{ if (!input.checked) spec.omitCards.add(i); });
+        if (row) await this.appearance.apply(spec,signal);
         spec.settings=await lensIllustrationSettings.load(chat);
         const prompt=await lensIllustrationPrompt.write(spec,routes.promptTarget,signal);
         if (signal.aborted) return;
@@ -640,10 +641,17 @@ LensIllustrationUI.template=`
   #sceneDetails { margin:0 0 14px; padding:0 0 11px; border-bottom:1px solid var(--line) }
   #sceneDetails select { height:32px; padding-block:4px }
   #sceneDetails summary { margin-top:8px }
-  #cards { max-height:22dvh; overflow:auto }
-  #cards label { display:flex; align-items:center; gap:7px; margin-top:10px; cursor:pointer; font-size:13px; overflow-wrap:anywhere }
+  #cards { font-size:12px; color:var(--muted); overflow-wrap:anywhere }
+  #cards label { flex:1; display:flex; align-items:center; gap:7px; min-width:90px; cursor:pointer; font-size:13px; color:var(--lens-text,#f4f3fa) }
   #cards input { accent-color:var(--accent); margin:0 }
-  #cards p { margin:3px 0 0 20px; white-space:pre-wrap }
+  .look { background:var(--field); border-radius:11px; margin-top:8px; padding:7px 10px 10px }
+  .look .row { flex-wrap:wrap; gap:5px }
+  .look button { padding:5px; font-size:12px }
+  .look button.ghost { color:var(--accent) }
+  .look p { margin-top:4px; white-space:pre-wrap }
+  .lookText { max-height:18dvh; overflow:auto }
+  .look textarea { margin-block:8px }
+  .lookActions { justify-content:flex-end }
   .between { justify-content:space-between; font-size:13px; font-weight:550; gap:6px }
   .between select { width:auto; font-weight:400; max-width:64% }
   #pickRefs,#presetRefs { color:var(--accent); background:color-mix(in srgb,var(--accent) 9%,transparent) }
@@ -738,7 +746,7 @@ LensIllustrationUI.template=`
           </label>
           <details>
             <summary id="cardNames"></summary>
-            <p>Checked descriptions go to the prompt writer. You can add appearance details in your request.</p>
+            <p>Only checked visual descriptions go to the prompt writer.</p>
             <div id="cards"></div>
           </details>
         </div>

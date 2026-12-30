@@ -116,8 +116,12 @@ const lensHistory = (() => {
     const text = raw.message ?? raw.content ?? fallback.message;
     if (typeof text !== 'string' || raw.is_system || /^(system|developer|tool)$/i.test(raw.role ?? raw.sender_type)) return;
     const role = roleOf(raw) || roleOf(fallback) || before?.role || null;
-    if (before && text === before.text && role === before.role) return before;
+    const persona=role==='user' && (raw.persona_id ?? raw.personaId ?? raw.metadata?.persona_id ??
+      fallback.persona_id ?? fallback.metadata?.persona_id ?? before?.personaId);
+    const personaId=persona && valid(persona) ? String(persona) : undefined;
+    if (before && text === before.text && role === before.role && before.personaId===personaId) return before;
     const row = {id:key, role, text, files:attachments(text), plain:clean(text)};
+    if (personaId) row.personaId=personaId;
     rows.set(key,row);
     return row;
   }

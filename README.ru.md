@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/JanitorUnlimited/janitor-lens/releases/tag/v0.6.3">Скачать для macOS</a></strong> ·
+  <strong><a href="https://github.com/JanitorUnlimited/janitor-lens/releases/tag/v0.6.4">Скачать для macOS</a></strong> ·
   <strong><a href="https://github.com/JanitorUnlimited/janitor-lens/releases/tag/v0.6.2">Windows и Linux</a></strong> ·
   <a href="#быстрый-старт">Быстрый старт</a> ·
   <a href="docs/guide/README.md">Руководство (EN)</a> ·
@@ -65,7 +65,7 @@
 
 ## Быстрый старт
 
-Откройте **Assets** на странице [Lens 0.6.3 для macOS](https://github.com/JanitorUnlimited/janitor-lens/releases/tag/v0.6.3) или [Lens 0.6.2 для Windows и Linux](https://github.com/JanitorUnlimited/janitor-lens/releases/tag/v0.6.2). По ссылкам в таблице вы найдёте инструкции по установке и пояснения к предупреждениям о подписи в macOS и Windows.
+Откройте **Assets** на странице [Lens 0.6.4 для macOS](https://github.com/JanitorUnlimited/janitor-lens/releases/tag/v0.6.4) или [Lens 0.6.2 для Windows и Linux](https://github.com/JanitorUnlimited/janitor-lens/releases/tag/v0.6.2). По ссылкам в таблице вы найдёте инструкции по установке и пояснения к предупреждениям о подписи в macOS и Windows.
 
 | Система | Установка |
 | --- | --- |

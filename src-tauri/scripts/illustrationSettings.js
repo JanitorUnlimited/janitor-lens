@@ -1,4 +1,4 @@
-// Shared controls for the prompt writer.
+// Shared system prompts and creative preferences for image generation.
 const lensIllustrationSettings=(()=>{
   const t=typeof lensT==='function' ? lensT : (text=>text);
   const load=(chat,before=null,after=null)=>lensWebInvoke('illustration_settings',{chat:chat || null,before,after});
@@ -18,18 +18,22 @@ const lensIllustrationSettings=(()=>{
       :focus-visible { outline:2px solid var(--accent); outline-offset:2px }
       select { flex:1; height:34px; text-overflow:ellipsis }
       #scope { flex:0 1 auto; margin-left:auto }
-      #library { width:100%; border:0; padding:0 0 15px; display:flex; align-items:center; gap:9px; background:none; font-weight:550; font-size:14px; text-align:left }
+      #library { width:100%; border:0; padding:0 0 9px; display:flex; align-items:center; gap:9px; background:none; font-weight:550; font-size:14px; text-align:left }
       #library span { margin-left:auto; color:var(--dim); font-size:18px }
       #library svg { width:18px; fill:none; stroke:var(--accent); stroke-width:1.7; stroke-linejoin:round; stroke-linecap:round }
-      label { display:block; margin:9px 0 4px }
-      form { margin:15px 0 0; padding-top:14px; border-top:1px solid var(--line) }
-      textarea { display:block; width:100%; resize:vertical; min-height:58px; line-height:1.45 }
+      label { display:block; margin:6px 0 4px }
+      .presetTitle { flex-wrap:wrap; gap:0 10px; align-items:baseline; margin:3px 0 6px }
+      .presetTitle label,.presetTitle p { margin:0 }
+      form,.prompts { margin:11px 0 0; padding-top:10px; border-top:1px solid var(--line) }
+      .prompts span { margin-left:auto; color:var(--dim); font-size:12px }
+      textarea { display:block; width:100%; resize:vertical; min-height:54px; line-height:1.45 }
       p { color:var(--dim); font-size:12px; margin:5px 0 }
       p:empty:not([data-lens-busy]) { display:none }
       #notice { overflow-wrap:anywhere }
       #notice.error { color:#ffb5bd }
-      summary { padding:12px 0; font-weight:550 }
-      #reset,#inherit { padding:5px 0; color:var(--accent); background:none; border:0; font-size:12px }
+      summary { padding:7px 0; font-weight:550 }
+      summary small { display:block; margin:2px 0 0 16px; color:var(--dim); font-size:12px; font-weight:400 }
+      details button,#inherit { padding:5px 0; color:var(--accent); background:none; border:0; font-size:12px }
       #save { background:var(--accent); color:#252331; margin-left:auto; min-width:76px; font-weight:600 }
       footer { margin-top:5px }
       @media(pointer:coarse) {
@@ -38,8 +42,9 @@ const lensIllustrationSettings=(()=>{
       }
     </style>
     <button id="library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h15v15H6zM3 6v15h15M6 15l5-6 4 5 2-2 4 5M16 7h1"/></svg>Reference Library<span aria-hidden="true">›</span></button>
-    <label for="presets">Art direction presets</label>
-    <div><select id="presets"><option value="">Automatic</option></select>
+    <div class="presetTitle"><label for="presets"><strong>Art direction presets</strong></label>
+      <p id="presetHint">Reuse styles and references in Illustrate.</p></div>
+    <div><select id="presets" aria-describedby="presetHint"><option value="">Automatic</option></select>
       <button id="change" hidden>Edit</button><button id="new">+ New</button></div>
     <form inert>
       <div><strong>Creative preferences</strong><select id="scope" aria-label="Preference scope">
@@ -50,19 +55,33 @@ const lensIllustrationSettings=(()=>{
       <label for="avoid">Avoid</label>
       <textarea dir="auto" id="avoid" rows="2" maxlength="4000" placeholder="Styles or details to leave out"></textarea>
       <button type="button" id="inherit" hidden>Use global preferences</button>
-      <details><summary>Prompt writer instructions</summary>
-        <p>Applies to all chats in Describe mode.</p>
-        <textarea dir="auto" id="instructions" rows="10" aria-label="Prompt writer instructions" maxlength="16000"></textarea>
+      <div class="prompts"><strong>System prompts</strong><span>All chats</span></div>
+      <details>
+        <summary id="writerSummary"><span id="writerLabel">Prompt writer instructions</span>
+          <small id="writerHint">“Write prompt” combines the scene and your preferences into an image prompt.</small>
+        </summary>
+        <textarea dir="auto" id="instructions" rows="10" aria-labelledby="writerLabel" aria-describedby="writerHint" maxlength="16000"></textarea>
         <button type="button" id="reset">Restore default instructions</button>
+      </details>
+      <details>
+        <summary id="appearanceSummary"><span id="appearanceLabel">Appearance instructions</span>
+          <small id="appearanceHint">“Describe appearance” turns character and persona profiles into visual descriptions.</small>
+        </summary>
+        <textarea dir="auto" id="appearanceInstructions" rows="7" aria-labelledby="appearanceLabel" aria-describedby="appearanceHint appearanceFormat" maxlength="16000"></textarea>
+        <p id="appearanceFormat">Keep one plain-text paragraph per character. Use Regenerate to update a saved description.</p>
+        <button type="button" id="resetAppearance">Restore default instructions</button>
       </details>
       <footer><p id="notice" role="status"></p><button id="save" disabled>Save</button></footer>
     </form>`);
     lensFeedback.style(root);
     const get=id=>root.getElementById(id);
     const form=root.querySelector('form');
-    const {brief,Library}=lensIllustrationPrompt;
-    const library=new Library();
+    const library=new lensIllustrationPrompt.Library();
+    const prompts={instructions:lensIllustrationPrompt.brief,appearanceInstructions:lensIllustrationAppearance.defaultInstructions};
     let original,draft;
+    function populatePrompts() {
+      for (const [id,fallback] of Object.entries(prompts)) get(id).value=draft[id] || fallback;
+    }
     function message(text,error=false) {
       get('notice').textContent=text;
       get('notice').classList.toggle('error',error);
@@ -90,12 +109,20 @@ const lensIllustrationSettings=(()=>{
     get('scope').hidden=!chat;
     get('scope').onchange=display;
     get('inherit').onclick=()=>{ draft.custom=null; display(); changed(); };
-    get('reset').onclick=()=>{ get('instructions').value=brief; draft.instructions=''; changed(); };
+    for (const [id,fallback] of Object.entries(prompts)) {
+      const field=get(id);
+      field.closest('details').querySelector('button').onclick=()=>{
+        field.value=fallback;
+        draft[id]='';
+        changed();
+      };
+    }
     form.oninput=e=>{
       if (e.target===get('scope')) return;
-      if (e.target===get('instructions')) {
+      const {id}=e.target;
+      if (Object.hasOwn(prompts,id)) {
         const text=e.target.value.trim();
-        draft.instructions=text===brief ? '' : text;
+        draft[id]=text===prompts[id] ? '' : text;
       } else {
         draft[get('scope').value]={preferred:get('preferred').value.trim(),avoid:get('avoid').value.trim()};
         get('inherit').hidden=get('scope').value!=='custom';
@@ -110,7 +137,7 @@ const lensIllustrationSettings=(()=>{
       try {
         original=await load(chat,original,draft);
         draft=structuredClone(original);
-        get('instructions').value=draft.instructions || brief;
+        populatePrompts();
         display();
         changed();
         message(t('Saved on this device.'));
@@ -129,7 +156,7 @@ const lensIllustrationSettings=(()=>{
     load(chat).then(data=>{
       original=data;
       draft=structuredClone(data);
-      get('instructions').value=draft.instructions || brief;
+      populatePrompts();
       if (draft.custom) get('scope').value='custom';
       display();
       form.inert=false;

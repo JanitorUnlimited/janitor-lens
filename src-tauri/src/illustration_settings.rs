@@ -19,6 +19,8 @@ pub struct Preferences {
 pub struct Settings {
     defaults: Preferences,
     instructions: String,
+    #[serde(default, rename = "appearanceInstructions")]
+    appearance_instructions: String,
     custom: Option<Preferences>,
 }
 
@@ -26,6 +28,8 @@ pub struct Settings {
 struct Library {
     defaults: Preferences,
     instructions: String,
+    #[serde(default, rename = "appearanceInstructions")]
+    appearance_instructions: String,
     chats: BTreeMap<String, Preferences>,
 }
 
@@ -34,6 +38,7 @@ impl Library {
         Settings {
             defaults: self.defaults.clone(),
             instructions: self.instructions.clone(),
+            appearance_instructions: self.appearance_instructions.clone(),
             custom: chat.and_then(|id| self.chats.get(id)).cloned(),
         }
     }
@@ -62,6 +67,7 @@ fn update(
     }
     if (chat.is_none() && new.custom.is_some())
         || new.instructions.chars().count() > 16000
+        || new.appearance_instructions.chars().count() > 16000
         || std::iter::once(&new.defaults)
             .chain(new.custom.iter())
             .any(|p| p.preferred.chars().count() > 4000 || p.avoid.chars().count() > 4000)
@@ -70,6 +76,7 @@ fn update(
     }
     lib.defaults = new.defaults;
     lib.instructions = new.instructions;
+    lib.appearance_instructions = new.appearance_instructions;
     if let Some(id) = chat {
         if let Some(prefs) = new.custom {
             lib.chats.insert(id.into(), prefs);
@@ -145,6 +152,34 @@ pub async fn delete_chats(lens: &Profile, ids: Vec<String>) -> Result<(), String
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn appearance_prompt_is_shared_without_overwriting_older_writer_settings() {
+        let path = std::env::temp_dir().join(format!("appearance-{}.json", uuid::Uuid::new_v4()));
+        std::fs::write(
+            &path,
+            r#"{"defaults":{"preferred":"","avoid":""},"instructions":"Writer","chats":{"x":{"preferred":"Ink","avoid":""}}}"#,
+        )
+        .unwrap();
+        let old = update(&path, Some("x"), None, None).unwrap();
+        assert!(old.appearance_instructions.is_empty());
+        let mut edited = old.clone();
+        edited.appearance_instructions = "Describe profiles".into();
+        update(&path, Some("x"), Some(old.clone()), Some(edited.clone())).unwrap();
+        assert_eq!(update(&path, Some("x"), None, None).unwrap(), edited);
+        assert!(update(&path, Some("x"), Some(old.clone()), Some(old.clone())).is_err());
+        let shared = update(&path, None, None, None).unwrap();
+        assert_eq!(shared.appearance_instructions, "Describe profiles");
+        assert_eq!(shared.instructions, "Writer");
+        assert!(shared.custom.is_none());
+        let mut new = shared.clone();
+        new.appearance_instructions = "я".repeat(16001);
+        assert!(update(&path, None, Some(shared.clone()), Some(new.clone())).is_err());
+        new.appearance_instructions.clear();
+        update(&path, None, Some(shared), Some(new)).unwrap();
+        assert_eq!(update(&path, Some("x"), None, None).unwrap(), old);
+        std::fs::remove_file(path).unwrap();
+    }
 
     #[test]
     fn creative_overrides_are_private_and_saves_detect_conflicts() {

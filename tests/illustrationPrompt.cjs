@@ -227,24 +227,29 @@ test('A single selected turn uses bounded earlier context, without unrelated mes
   const f=fixture(), selected=[f.options.row];
   f.store={
     chatInfo:{chat:{id:123,persona:{id:5,name:'New persona',description:'New hair'}},
-      character:{name:'Sam',appearance:'Green coat',personality:'private instructions'},
+      character:{id:2,name:'Sam',appearance:'Original coat',personality:'private instructions'},
       personas:[{id:2,name:'Al',description:'Tall with dark hair'}, {id:5,name:'New persona',appearance:'New hair'}]},
     messagesStore:{messages:[{id:15,persona_id:2},{id:17,persona_id:5},{id:19,persona_id:5}]}
   };
   await f.write({selected});
+  assert.deepEqual(f.input().story.characters,[]);
+  assert.doesNotMatch(JSON.stringify(f.input()),/Tall with dark hair|private instructions|Original coat/);
+  const persona={id:'2',role:'persona',description:'Short dark hair'};
+  const character={id:'2',role:'character',description:'Green coat'};
+  await f.write({selected,appearances:[persona,character]});
   const {story}=f.input();
   assert.equal(story.scene.length,1);
   assert.equal(story.context.length,5);
   assert.deepEqual(story.characters,[
     {role:'character',name:'Sam',description:'Green coat'},
-    {role:'persona',name:'Al',description:'Tall with dark hair'}
+    {role:'persona',name:'Al',description:'Short dark hair'}
   ]);
   assert.doesNotMatch(JSON.stringify(story),/private instructions|New persona|New hair|Excluded dialogue|Future/);
   const preview=f.api.sources('123',selected[0],selected,3);
-  await f.write({selected,contextSize:3,scenePreview:preview,omitCards:new Set([0])});
+  await f.write({selected,contextSize:3,scenePreview:preview,appearances:[persona]});
   assert.equal(f.input().story.context.length,3);
   assert.deepEqual(f.input().story.characters,[story.characters[1]]);
-  f.store.chatInfo.character.is_private=true;
+  f.store.chatInfo.character.id=3;
   await assert.rejects(f.write({selected,contextSize:3,scenePreview:preview}),/details changed/);
   f.store.messagesStore.messages=[];
   await f.write({selected,contextSize:0});

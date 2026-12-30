@@ -2,7 +2,7 @@
 
 [Lens for JanitorAI](../../README.md) · [По-русски](README.ru.md) · [User guide](../guide/README.md) · [Privacy and security](../privacy/README.md)
 
-For a first install, open **Assets** in [Lens 0.6.3 for macOS](https://github.com/JanitorUnlimited/janitor-lens/releases/tag/v0.6.3) or [Lens 0.6.2 for Windows and Linux](https://github.com/JanitorUnlimited/janitor-lens/releases/tag/v0.6.2).
+For a first install, open **Assets** in [Lens 0.6.4 for macOS](https://github.com/JanitorUnlimited/janitor-lens/releases/tag/v0.6.4) or [Lens 0.6.2 for Windows and Linux](https://github.com/JanitorUnlimited/janitor-lens/releases/tag/v0.6.2).
 
 Windows and Linux users may see an update check error while the latest release only includes macOS. You can keep using 0.6.2.
 
@@ -57,7 +57,7 @@ Lens uses a local macOS signature. It has no Apple Developer ID signature or App
 
 ### Choose your download
 
-Open ** → About This Mac** and check [which processor you have](https://support.apple.com/en-us/116943). On the [Lens 0.6.3 release page](https://github.com/JanitorUnlimited/janitor-lens/releases/tag/v0.6.3), expand **Assets** and select the ZIP for your Mac.
+Open ** → About This Mac** and check [which processor you have](https://support.apple.com/en-us/116943). On the [Lens 0.6.4 release page](https://github.com/JanitorUnlimited/janitor-lens/releases/tag/v0.6.4), expand **Assets** and select the ZIP for your Mac.
 
 | About This Mac | File ending |
 |---|---|

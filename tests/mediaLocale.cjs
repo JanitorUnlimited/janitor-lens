@@ -14,7 +14,7 @@ test('Russian media controls keep English protocol IDs, prompts, model names and
   page.on('pageerror',e=>errors.push(e.message));
   page.setDefaultTimeout(3000);
   await page.route('**/*',r=>r.fulfill({contentType:'text/html; charset=utf-8',body:`
-    <button id="add">+</button><div id="models"></div>
+    <button id="add">+</button><div id="models"></div><div id="illustrate"></div>
     <form><input id="model"><input id="url" value="https://provider.test/v1">
     <button type="button" id="commit">Сохранить</button></form>`}));
   await page.goto('https://janitorai.com/chats/123');
@@ -28,6 +28,7 @@ test('Russian media controls keep English protocol IDs, prompts, model names and
     }}}})};
     window.lensWebInvoke=async (cmd,{action})=>{
       if (cmd==='illustration_presets') return [{id:'one',name:'Save',prompt:'Style',direct:false}];
+      if (cmd==='illustration_settings') return {defaults:{preferred:'',avoid:''},instructions:'',appearanceInstructions:'',custom:null};
       if (action==='list') return [{id:'ref',role:'Location',name:'Name',note:'Save'}];
       if (action==='read') return document.createElement('canvas').toDataURL();
       throw new Error('Unexpected IPC');
@@ -36,7 +37,7 @@ test('Russian media controls keep English protocol IDs, prompts, model names and
   await page.addScriptTag({content:[
     script('locale'),"const lensT=lensTranslator({ru:catalog},'test','en');",
     ...['feedback','connection','picker','modelRoutes','modelCapabilities','models','toolkit',
-      'illustrationPrompt','illustrationReferences','illustrationUI'].map(script)
+      'illustrationPrompt','illustrationAppearance','illustrationSettings','illustrationReferences','illustrationUI'].map(script)
   ].join('\n')});
   await page.evaluate(()=>{
     new LensProxyEditor(document.querySelector('#model'),document.querySelector('#url'));
@@ -84,5 +85,14 @@ test('Russian media controls keep English protocol IDs, prompts, model names and
   assert.ok(await editor.locator('#compose').evaluate(n=>n.scrollWidth<=n.clientWidth));
   await page.evaluate(()=>editor.status('Image generation failed (HTTP 503).',true));
   assert.equal(await editor.locator('#status').textContent(),'Ошибка генерации изображения (HTTP 503).');
+  await editor.locator('#close').click();
+  await page.evaluate(()=>lensIllustrationSettings.mount(document.querySelector('#illustrate'),'123'));
+  const prompts=page.locator('#illustrate');
+  await prompts.getByText('Системные промпты').waitFor();
+  assert.match(await prompts.locator('#writerHint').textContent(),/Написать промпт/);
+  assert.match(await prompts.locator('#appearanceHint').textContent(),/Описать внешность/);
+  await prompts.locator('#appearanceSummary').click();
+  assert.match(await prompts.getByRole('textbox',{name:'Инструкции для описания внешности'}).inputValue(),/^Write a visual description/);
+  assert.ok(await prompts.evaluate(n=>n.scrollWidth<=n.clientWidth));
   assert.deepEqual(errors,[]);
 });
